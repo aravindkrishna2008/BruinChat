@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>BChat</string>
+	<key>CFBundleName</key>
+	<string>BChat</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -12,6 +14,12 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>bchat</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.570423026036-ic6kv2r4pncr3fp025cmg9uemd96niqm</string>
 			</array>
 		</dict>
 	</array>
@@ -50,6 +58,11 @@
 		</dict>
 	</dict>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>SplashBackground</string>
+		<key>UIImageName</key>
+		<string>SplashIcon</string>
+	</dict>
 </dict>
 </plist>
