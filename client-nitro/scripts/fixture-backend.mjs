@@ -1,7 +1,7 @@
 // Runs ../server (Express + socket.io) against an in-memory MongoDB with
 // seeded data, for driving the NitroUI app on a simulator. See docs/RUNNING.md.
 //
-//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|second|third|admin|terms|decline|onboarding|many|empty|muted|banned|review|signed-out|keep]
+//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|second|third|admin|terms|decline|onboarding|many|empty|muted|banned|u6banned|review|signed-out|keep]
 //
 // Run `npm ci` in ../server first. Cloudinary is not reachable: media
 // references are seeded and signed with fixture credentials, so image tiles
@@ -40,6 +40,7 @@ const USERS = {
   muted: id("6500", 9),
   banned: id("6500", 10),
   decline: id("6500", 11),
+  u6banned: id("6500", 20),
 };
 const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3) };
 const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16) };
@@ -76,6 +77,7 @@ async function main() {
     Message: require(path.join(repoRoot, "models/Message.js")),
     Course: require(path.join(repoRoot, "models/Course.js")),
     Report: require(path.join(repoRoot, "models/Report.js")),
+    Feedback: require(path.join(repoRoot, "models/Feedback.js")),
   };
 
   console.log("Starting in-memory MongoDB (the first run downloads mongod)...");
@@ -114,13 +116,31 @@ async function main() {
       courses: (user.courses ?? []).map((c) => `${c.subjectArea} ${c.number}`),
     });
   });
+  app.get("/__fixture/feedback", async (_req, res) => res.json(await models.Feedback.find().lean()));
   app.get("/__fixture/users", (_req, res) =>
     res.json(Object.fromEntries(Object.entries(accounts).map(([key, { user }]) => [key, {
       id: String(user._id), username: user.username, displayName: user.displayName, role: user.role, token: tokens[key],
     }])))
   );
 
-  const httpServer = createServer(app);
+  // A banned account is refused everywhere (401), so the app could never
+  // reach /banned. Answer /api/users/me for the banned fixture user only.
+  const httpServer = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/api/users/me") {
+      try {
+        const claims = jwt.verify((req.headers.authorization || "").slice(7), JWT_SECRET);
+        if (claims.sub === USERS.u6banned) {
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify({
+            user: { _id: USERS.u6banned, username: "bo", displayName: "Bo Banned", year: "Junior", courses: [], termsVersion: CURRENT_TERMS_VERSION, bannedAt: new Date().toISOString() },
+            currentTermsVersion: CURRENT_TERMS_VERSION,
+          }));
+          return;
+        }
+      } catch {}
+    }
+    app(req, res);
+  });
   httpServer.on("request", (req, res) => {
     res.on("finish", () => console.log(`[req] ${req.method} ${req.originalUrl} ${res.statusCode}`));
   });
@@ -265,6 +285,9 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     terms: await User.create({
       _id: USERS.terms, username: "tess", email: "tess@g.ucla.edu", displayName: "Tess Terms", emailVerified: true,
     }),
+    u6banned: await User.create({
+      _id: USERS.u6banned, username: "bo", email: "bo@g.ucla.edu", displayName: "Bo Banned", ...onboarded, bannedAt: new Date(),
+    }),
     onboarding: await User.create({
       _id: USERS.onboarding, username: "quinn", email: "quinn@g.ucla.edu", displayName: "Quinn New", ...onboarded,
     }),
@@ -328,6 +351,11 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
   await react(cs[10], "😂", "third", "normal");
   await react(cs[24], "🎉", "normal", "third", "admin");
 
+  await User.updateOne({ _id: USERS.normal }, { $push: { blockedUsers: USERS.third } });
+  await Report.create({
+    reporterId: USERS.normal, targetType: "user", targetId: USERS.third, reason: "harassment",
+    details: "Rude in DMs", status: "actioned", actions: ["warned"], resolvedBy: USERS.admin, resolvedAt: new Date(),
+  });
   await Report.create({
     _id: REPORT, reporterId: USERS.normal, targetType: "message", targetId: reportedMessage._id,
     reason: "spam", details: "Advertising in the class chat",
@@ -370,6 +398,7 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     third: { user: users.third },
     admin: { user: users.admin, note: "role admin; 1 pending report" },
     terms: { user: users.terms, note: "has not accepted the Terms (session goes to /auth/terms)" },
+    u6banned: { user: users.u6banned, note: "banned; the fixture answers /api/users/me for it so the app reaches /banned" },
     onboarding: { user: users.onboarding, note: "Terms accepted, no year (session goes to the questionnaire)" },
     muted: { user: users.muted, note: "muted for 5 days; pending user report from normal" },
     banned: { user: users.banned, note: "banned; pending user report from second" },

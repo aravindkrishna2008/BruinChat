@@ -30,6 +30,7 @@ shadow mode, and prints a JWT for every seeded user. To get them again, call
 | `muted`      | `650000000000000000000009` | @dana, muted 5 days, pending user report          |
 | `banned`     | `650000000000000000000010` | @evan, banned (server rejects its token)          |
 | `decline`    | `650000000000000000000011` | @dara, terms not accepted (decline path)          |
+| `u6banned`   | `650000000000000000000020` | @bo, banned; fixture fakes `/api/users/me` so the app reaches `/banned` |
 | `review`     | from server                | App Review demo user                              |
 | `signed-out` | -                          | no token                                          |
 
