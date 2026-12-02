@@ -111,9 +111,9 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     }
   }
 
-  func setScrollOptions(view: any HybridViewSpec, scrollEnabled: Bool, bounces: Bool, pagingEnabled: Bool, keyboardDismissMode: String, contentInsetAdjustment: String) throws {
+  func setScrollOptions(view: any HybridViewSpec, scrollEnabled: Bool, bounces: Bool, pagingEnabled: Bool, keyboardDismissMode: String, contentInsetAdjustment: String, keyboardShouldPersistTaps: String) throws {
     MainActor.assumeIsolated {
-      ScrollBridge.setOptions(view, scrollEnabled: scrollEnabled, bounces: bounces, pagingEnabled: pagingEnabled, keyboardDismissMode: keyboardDismissMode, contentInsetAdjustment: contentInsetAdjustment)
+      ScrollBridge.setOptions(view, scrollEnabled: scrollEnabled, bounces: bounces, pagingEnabled: pagingEnabled, keyboardDismissMode: keyboardDismissMode, contentInsetAdjustment: contentInsetAdjustment, keyboardShouldPersistTaps: keyboardShouldPersistTaps)
     }
   }
 

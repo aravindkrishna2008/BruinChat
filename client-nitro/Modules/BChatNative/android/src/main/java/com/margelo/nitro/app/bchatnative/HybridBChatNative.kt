@@ -22,7 +22,7 @@ class HybridBChatNative : HybridBChatNativeSpec() {
   override fun observeScroll(view: com.margelo.nitro.renderer.HybridViewSpec, listener: com.margelo.nitro.core.Callback<(metrics: NativeScrollMetrics) -> Unit>): Double = 0.0
   override fun unobserveScroll(id: Double) {}
   override fun getScrollMetrics(view: com.margelo.nitro.renderer.HybridViewSpec): NativeScrollMetrics = unsupported()
-  override fun setScrollOptions(view: com.margelo.nitro.renderer.HybridViewSpec, scrollEnabled: Boolean, bounces: Boolean, pagingEnabled: Boolean, keyboardDismissMode: String, contentInsetAdjustment: String) {}
+  override fun setScrollOptions(view: com.margelo.nitro.renderer.HybridViewSpec, scrollEnabled: Boolean, bounces: Boolean, pagingEnabled: Boolean, keyboardDismissMode: String, contentInsetAdjustment: String, keyboardShouldPersistTaps: String) {}
   override fun scrollTo(view: com.margelo.nitro.renderer.HybridViewSpec, x: Double, y: Double, animated: Boolean) {}
 
   override fun alert(title: String, message: String?, buttons: Array<NativeAlertButton>): Promise<Double> =

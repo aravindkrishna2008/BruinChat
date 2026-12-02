@@ -138,9 +138,10 @@ export declare class BChatNative extends HybridObject {
   getScrollMetrics(view: View): NativeScrollMetrics
   /**
    * `keyboardDismissMode` is `none`, `on-drag` or `interactive`. `contentInsetAdjustment` is
-   * `automatic`, `scrollableAxes`, `never` or `always`.
+   * `automatic`, `scrollableAxes`, `never` or `always`. `keyboardShouldPersistTaps` is `always`,
+   * `handled` or `never`, with React Native's tap-to-dismiss behavior for the last two.
    */
-  setScrollOptions(view: View, scrollEnabled: boolean, bounces: boolean, pagingEnabled: boolean, keyboardDismissMode: string, contentInsetAdjustment: string): void
+  setScrollOptions(view: View, scrollEnabled: boolean, bounces: boolean, pagingEnabled: boolean, keyboardDismissMode: string, contentInsetAdjustment: string, keyboardShouldPersistTaps: string): void
   scrollTo(view: View, x: number, y: number, animated: boolean): void
 
   /** Presents an alert. Resolves with the index of the tapped button. */

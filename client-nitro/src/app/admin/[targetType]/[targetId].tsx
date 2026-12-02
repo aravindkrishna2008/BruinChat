@@ -174,7 +174,7 @@ export default function ReportDetail() {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {/* Who */}
         <View style={styles.card}>
           <View style={styles.userRow}>
