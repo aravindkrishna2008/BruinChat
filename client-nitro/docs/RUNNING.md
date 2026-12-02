@@ -80,7 +80,7 @@ into the binary's `__TEXT,__entitlements` section, which is where the
 simulator reads entitlements. Check a build with:
 
 ```sh
-otool -s __TEXT __entitlements .nitro/build/Build/Products/Release-iphonesimulator/NitroUI.app/NitroUI | head -3
+otool -s __TEXT __entitlements .nitro/build/Build/Products/Release-iphonesimulator/BChat.app/BChat | head -3
 ```
 
 Builds that Xcode signs (running from Xcode, or a device build with a team)
