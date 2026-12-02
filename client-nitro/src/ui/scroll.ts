@@ -37,6 +37,8 @@ export interface ScrollBehaviorOptions {
   bounces?: boolean
   pagingEnabled?: boolean
   keyboardDismissMode?: 'none' | 'on-drag' | 'interactive'
+  /** React Native's default is `never`: a tap while the keyboard is up only dismisses it. */
+  keyboardShouldPersistTaps?: 'always' | 'never' | 'handled' | boolean
   /** React Native's iOS default is `never`. */
   contentInsetAdjustmentBehavior?: 'automatic' | 'scrollableAxes' | 'never' | 'always'
   scrollEventThrottle?: number
@@ -52,6 +54,7 @@ export interface ScrollBehaviorOptions {
  */
 export function useScrollBehavior(getNative: () => NativeView | null, options: ScrollBehaviorOptions) {
   const { scrollEnabled = true, bounces = true, pagingEnabled = false, keyboardDismissMode = 'none', contentInsetAdjustmentBehavior = 'never' } = options
+  const persistTaps = persistTapsMode(options.keyboardShouldPersistTaps)
   const latest = useRef(options)
   latest.current = options
 
@@ -60,13 +63,13 @@ export function useScrollBehavior(getNative: () => NativeView | null, options: S
     if (!view) return
     const apply = () => {
       const current = getNative()
-      if (current) bchatNative().setScrollOptions(current, scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, contentInsetAdjustmentBehavior)
+      if (current) bchatNative().setScrollOptions(current, scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, contentInsetAdjustmentBehavior, persistTaps)
     }
     apply()
     // List creates its collection view during the first commit, so apply again on the next frame.
     const frame = requestAnimationFrame(apply)
     return () => cancelAnimationFrame(frame)
-  }, [getNative, scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, contentInsetAdjustmentBehavior])
+  }, [getNative, scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, contentInsetAdjustmentBehavior, persistTaps])
 
   const wantsEvents = options.onScroll !== undefined || options.onContentSizeChange !== undefined || options.onMetrics !== undefined
   useEffect(() => {
@@ -107,6 +110,12 @@ export function useScrollBehavior(getNative: () => NativeView | null, options: S
       if (id !== undefined) bchatNative().unobserveScroll(id)
     }
   }, [getNative, wantsEvents])
+}
+
+function persistTapsMode(value: ScrollBehaviorOptions['keyboardShouldPersistTaps']): 'always' | 'never' | 'handled' {
+  if (value === true) return 'always'
+  if (value === 'always' || value === 'handled') return value
+  return 'never'
 }
 
 export function scrollTo(view: NativeView | null, x: number, y: number, animated: boolean) {

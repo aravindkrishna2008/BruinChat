@@ -138,9 +138,10 @@ export declare class BChatNative extends HybridObject {
   getScrollMetrics(view: View): NativeScrollMetrics
   /**
    * `keyboardDismissMode` is `none`, `on-drag` or `interactive`. `contentInsetAdjustment` is
-   * `automatic`, `scrollableAxes`, `never` or `always`.
+   * `automatic`, `scrollableAxes`, `never` or `always`. `keyboardShouldPersistTaps` is `always`,
+   * `handled` or `never`, with React Native's tap-to-dismiss behavior for the last two.
    */
-  setScrollOptions(view: View, scrollEnabled: boolean, bounces: boolean, pagingEnabled: boolean, keyboardDismissMode: string, contentInsetAdjustment: string): void
+  setScrollOptions(view: View, scrollEnabled: boolean, bounces: boolean, pagingEnabled: boolean, keyboardDismissMode: string, contentInsetAdjustment: string, keyboardShouldPersistTaps: string): void
   scrollTo(view: View, x: number, y: number, animated: boolean): void
 
   /** Presents an alert. Resolves with the index of the tapped button. */
@@ -177,6 +178,14 @@ export declare class BChatNative extends HybridObject {
    * cross-axis movement. Other drags fail the pan, so an enclosing scroll view can take them.
    */
   constrainPanGestures(view: View, direction: string, ratio: number): void
+
+  /**
+   * Calls `listener(true)` when a touch lands on `view` and `listener(false)` when it lifts, moves
+   * off, or a scroll view takes it, without affecting the view's recognizers. Touches that start on
+   * a nested observed view go to that one only. Returns an id for unobservePressState.
+   */
+  observePressState(view: View, listener: (pressed: boolean) => void): number
+  unobservePressState(id: number): void
 
   /** UIAccessibility.isReduceMotionEnabled. */
   readonly reduceMotionEnabled: boolean

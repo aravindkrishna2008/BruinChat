@@ -1,6 +1,7 @@
 import { processColor, registerView, viewPropsSetters, type ColorValue, type SharedViewProps } from 'nitro-ui-renderer'
 import { NativeActivityIndicator } from './NativeActivityIndicator.nitro'
 import { NativeBlurView } from './NativeBlurView.nitro'
+import { NativeDashedBorder } from './NativeDashedBorder.nitro'
 import { NativeSwitch } from './NativeSwitch.nitro'
 
 export interface ActivityIndicatorHostProps extends Omit<SharedViewProps, 'children'> {
@@ -19,6 +20,13 @@ export interface SwitchHostProps extends Omit<SharedViewProps, 'children'> {
   onValueChange?: (value: boolean) => void
 }
 
+export interface DashedBorderHostProps extends Omit<SharedViewProps, 'children'> {
+  strokeColor?: ColorValue
+  lineWidth?: number
+  radius?: number
+  dotted?: boolean
+}
+
 export interface BlurHostProps extends SharedViewProps {
   intensity?: number
   tint?: string
@@ -29,6 +37,7 @@ declare module 'nitro-ui-renderer' {
     BChatActivityIndicator: { view: NativeActivityIndicator; props: ActivityIndicatorHostProps }
     BChatSwitch: { view: NativeSwitch; props: SwitchHostProps }
     BChatBlurView: { view: NativeBlurView; props: BlurHostProps }
+    BChatDashedBorder: { view: NativeDashedBorder; props: DashedBorderHostProps }
   }
 }
 
@@ -56,4 +65,12 @@ export const BlurHost = registerView('BChatBlurView', () => new NativeBlurView()
   ...viewPropsSetters,
   intensity: (view, value) => { view.intensity = value ?? 50 },
   tint: (view, value) => { view.tint = value ?? 'default' },
+})
+
+export const DashedBorderHost = registerView('BChatDashedBorder', () => new NativeDashedBorder(), {
+  ...viewPropsSetters,
+  strokeColor: (view, value) => { view.strokeColor = value === undefined ? 0x000000ff : processColor(value) },
+  lineWidth: (view, value) => { view.lineWidth = value ?? 1 },
+  radius: (view, value) => { view.radius = value ?? 0 },
+  dotted: (view, value) => { view.dotted = value ?? false },
 })

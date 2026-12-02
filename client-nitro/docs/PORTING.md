@@ -618,7 +618,7 @@ xcrun simctl io 94A23568-EEFF-4731-AC48-9B5ACD81FD77 screenshot /tmp/shot.png
 xcrun simctl spawn 94A23568-EEFF-4731-AC48-9B5ACD81FD77 log stream --style compact --predicate 'subsystem == "com.example.bchat" AND category == "JavaScript"'
 ```
 
-- Build output goes to `.nitro/build` (DerivedData). The app path is `.nitro/build/Build/Products/<Debug|Release>-iphonesimulator/NitroUI.app`.
+- Build output goes to `.nitro/build` (DerivedData). The app path is `.nitro/build/Build/Products/<Debug|Release>-iphonesimulator/BChat.app` (the Xcode target and scheme stay `NitroUI`; `PRODUCT_NAME` is `BChat`).
 - Timings in the probe on this Mac: a Debug build from scratch (compiles Hermes from source) took about 3 min. A Release build from scratch took 151 s. Incremental builds are much faster.
 - A Debug build **without** a reachable dev server shows the dev launcher, not your app.
 - Only one build may run at a time per `ios/` and `.nitro/build`. Parallel worker agents must **serialize builds** (use a lock file or a single build owner). Do not run `bun install` while a build is running.

@@ -21,7 +21,6 @@ export interface ScrollViewProps extends IgnoredViewProps {
   showsVerticalScrollIndicator?: boolean
   showsHorizontalScrollIndicator?: boolean
   contentInsetAdjustmentBehavior?: ContentInsetAdjustmentBehavior
-  /** Accepted for parity. UIKit already delivers taps to children while the keyboard is up. */
   keyboardShouldPersistTaps?: 'always' | 'never' | 'handled' | boolean
   keyboardDismissMode?: 'none' | 'on-drag' | 'interactive'
   scrollEnabled?: boolean
@@ -46,7 +45,7 @@ export type ScrollView = ScrollViewHandle
 export function ScrollView(props: ScrollViewProps) {
   const {
     style, contentContainerStyle, children, horizontal = false, showsVerticalScrollIndicator, showsHorizontalScrollIndicator,
-    contentInsetAdjustmentBehavior, keyboardDismissMode, scrollEnabled, bounces, pagingEnabled, scrollEventThrottle, onScroll,
+    contentInsetAdjustmentBehavior, keyboardDismissMode, keyboardShouldPersistTaps, scrollEnabled, bounces, pagingEnabled, scrollEventThrottle, onScroll,
     onContentSizeChange, onLayout, ref,
   } = props
   const outer = convertStyle(style as StyleProp<AnyStyle>)
@@ -54,7 +53,7 @@ export function ScrollView(props: ScrollViewProps) {
   const nativeRef = useRef<NativeView | null>(null)
   const getNative = useCallback(() => nativeRef.current, [])
   useOnLayout(onLayout, getNative as never)
-  useScrollBehavior(getNative, { contentInsetAdjustmentBehavior, scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, scrollEventThrottle, onScroll, onContentSizeChange })
+  useScrollBehavior(getNative, { contentInsetAdjustmentBehavior, scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, keyboardShouldPersistTaps, scrollEventThrottle, onScroll, onContentSizeChange })
 
   useImperativeHandle(ref, () => ({
     get native() { return nativeRef.current },

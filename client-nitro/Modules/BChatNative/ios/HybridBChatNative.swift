@@ -111,9 +111,9 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     }
   }
 
-  func setScrollOptions(view: any HybridViewSpec, scrollEnabled: Bool, bounces: Bool, pagingEnabled: Bool, keyboardDismissMode: String, contentInsetAdjustment: String) throws {
+  func setScrollOptions(view: any HybridViewSpec, scrollEnabled: Bool, bounces: Bool, pagingEnabled: Bool, keyboardDismissMode: String, contentInsetAdjustment: String, keyboardShouldPersistTaps: String) throws {
     MainActor.assumeIsolated {
-      ScrollBridge.setOptions(view, scrollEnabled: scrollEnabled, bounces: bounces, pagingEnabled: pagingEnabled, keyboardDismissMode: keyboardDismissMode, contentInsetAdjustment: contentInsetAdjustment)
+      ScrollBridge.setOptions(view, scrollEnabled: scrollEnabled, bounces: bounces, pagingEnabled: pagingEnabled, keyboardDismissMode: keyboardDismissMode, contentInsetAdjustment: contentInsetAdjustment, keyboardShouldPersistTaps: keyboardShouldPersistTaps)
     }
   }
 
@@ -125,6 +125,14 @@ final class HybridBChatNative: HybridBChatNativeSpec {
 
   func constrainPanGestures(view: any HybridViewSpec, direction: String, ratio: Double) throws {
     MainActor.assumeIsolated { PanConstraint.install(on: view, direction: direction, ratio: ratio) }
+  }
+
+  func observePressState(view: any HybridViewSpec, listener: any Callback<(Bool), Void>) throws -> Double {
+    return MainActor.assumeIsolated { Double(PressStateObservers.observe(view, listener: listener)) }
+  }
+
+  func unobservePressState(id: Double) throws {
+    MainActor.assumeIsolated { PressStateObservers.unobserve(Int(id)) }
   }
 
   var reduceMotionEnabled: Bool {

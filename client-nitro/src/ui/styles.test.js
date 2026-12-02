@@ -57,6 +57,16 @@ describe('convertStyle', () => {
     expect(bubble.corners).toEqual({ topLeft: 20, topRight: 20, bottomLeft: 20, bottomRight: 6 })
   })
 
+  test('draws dashed and dotted borders as a stroke and insets the content by their width', () => {
+    const converted = convertStyle({ borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'orange', borderRadius: 20, padding: 16 })
+    expect(converted.dashed).toEqual({ width: 1.5, color: 'orange', radius: 20, dotted: false })
+    expect(converted.layout).toMatchObject({ paddingTop: 17.5, paddingRight: 17.5, paddingBottom: 17.5, paddingLeft: 17.5 })
+    expect(converted.layout.borderWidth).toBeUndefined()
+    expect(converted.style.borderColor).toBeUndefined()
+    expect(convertStyle({ borderWidth: 1, borderStyle: 'dotted' }).dashed).toMatchObject({ dotted: true, color: 'black' })
+    expect(convertStyle({ borderWidth: 1, borderStyle: 'dashed', borderTopColor: 'red', borderColor: 'blue' }).dashed).toBeUndefined()
+  })
+
   test('maps transforms, logical edges and display none', () => {
     const converted = convertStyle({ transform: [{ rotate: '90deg' }, { scaleY: -1 }], start: 4, marginEnd: 2 })
     expect(converted.style).toMatchObject({ rotate: 90, scaleY: -1 })

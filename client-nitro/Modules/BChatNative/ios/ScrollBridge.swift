@@ -75,8 +75,9 @@ enum ScrollBridge {
     observers.removeValue(forKey: id)
   }
 
-  static func setOptions(_ spec: any HybridViewSpec, scrollEnabled: Bool, bounces: Bool, pagingEnabled: Bool, keyboardDismissMode: String, contentInsetAdjustment: String) {
+  static func setOptions(_ spec: any HybridViewSpec, scrollEnabled: Bool, bounces: Bool, pagingEnabled: Bool, keyboardDismissMode: String, contentInsetAdjustment: String, keyboardShouldPersistTaps: String) {
     guard let scroll = scrollView(in: spec) else { return }
+    KeyboardTapHandler.install(on: scroll, mode: keyboardShouldPersistTaps)
     scroll.isScrollEnabled = scrollEnabled
     // React Native's scroll views deliver touches to controls immediately.
     scroll.delaysContentTouches = false

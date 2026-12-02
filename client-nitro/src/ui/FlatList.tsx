@@ -128,8 +128,8 @@ export function FlatList<T>(props: FlatListProps<T>) {
     data, renderItem, keyExtractor, extraData, horizontal, inverted, style, contentContainerStyle, ListHeaderComponent,
     ListFooterComponent, ListEmptyComponent, ItemSeparatorComponent, refreshControl, refreshing, onRefresh, onEndReached,
     onEndReachedThreshold, onScroll, scrollEventThrottle, onContentSizeChange, onLayout, getItemLayout,
-    showsVerticalScrollIndicator, showsHorizontalScrollIndicator, keyboardDismissMode, scrollEnabled, bounces, pagingEnabled,
-    estimatedItemSize, onScrollToIndexFailed, ref,
+    showsVerticalScrollIndicator, showsHorizontalScrollIndicator, keyboardDismissMode, keyboardShouldPersistTaps, scrollEnabled, bounces,
+    pagingEnabled, estimatedItemSize, onScrollToIndexFailed, ref,
   } = props
   const [source] = useState(() => createListDataSource<Rows<T>>({
     isContentEqualByType: {
@@ -216,8 +216,8 @@ export function FlatList<T>(props: FlatListProps<T>) {
   }, [onEndReached, onEndReachedThreshold, horizontal, itemCount])
 
   useScrollBehavior(getNative, {
-    scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, scrollEventThrottle, onScroll, onContentSizeChange,
-    onMetrics: onEndReached ? onMetrics : undefined,
+    scrollEnabled, bounces, pagingEnabled, keyboardDismissMode, keyboardShouldPersistTaps, scrollEventThrottle, onScroll,
+    onContentSizeChange, onMetrics: onEndReached ? onMetrics : undefined,
   })
   useOnLayout(onLayout, () => wrapperRef.current)
 
