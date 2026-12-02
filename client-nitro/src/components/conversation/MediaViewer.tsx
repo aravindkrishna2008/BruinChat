@@ -722,8 +722,8 @@ function ViewerVideo({ item, active, zoomScale }: {
 
 // A thin bar showing how far the video is. Touch or drag anywhere on it to
 // jump there. While a finger is on it, swiping pages or closing the viewer
-// can't start: its touch is recognized on touch down, which keeps the
-// viewer's pan from beginning.
+// can't start: the viewer's pan waits for the bar's touch, which holds for as
+// long as the finger is down (blocksExternalGesture in the Expo client).
 function ProgressBar({ fraction, onScrubStart, onScrub, onScrubEnd }: {
   fraction: number;
   onScrubStart: () => void;

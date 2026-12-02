@@ -38,9 +38,11 @@ final class HybridNativeGestureHost: HybridNativeGestureHostSpec {
     recognizer.minimumPressDuration = 0
     recognizer.allowableMovement = .greatestFiniteMagnitude
     recognizer.cancelsTouchesInView = false
+    recognizer.delegate = blocksOuterPans
     return recognizer
   }()
   private let simultaneous = SimultaneousWithPans()
+  private let blocksOuterPans = BlocksOuterPans()
 
   var passesTouchesThrough = false {
     didSet { view.passesTouchesThrough = passesTouchesThrough }
@@ -73,6 +75,16 @@ final class HybridNativeGestureHost: HybridNativeGestureHostSpec {
   @objc private func handleTouch(_ recognizer: UILongPressGestureRecognizer) {
     let point = recognizer.location(in: view)
     try? onTouch?.callSync((Double(recognizer.state.rawValue), Double(point.x), Double(point.y)))
+  }
+}
+
+/// gesture-handler's blocksExternalGesture for the touch: a pan on a view around this one waits
+/// for the touch to fail, which it never does once a finger is down on it, so a drag that starts
+/// here (however fast) never pages or closes what contains it.
+final class BlocksOuterPans: NSObject, UIGestureRecognizerDelegate {
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+    guard other is UIPanGestureRecognizer, let view = recognizer.view, let outer = other.view else { return false }
+    return outer !== view && view.isDescendant(of: outer)
   }
 }
 

@@ -23,7 +23,10 @@ export interface TouchEvent {
 export interface GestureViewProps extends Omit<ViewProps, 'onLayout' | 'gradient'> {
   /** A pinch that recognizes together with the pan recognizers in `gestureRecognizers`. */
   onPinch?: (event: PinchEvent) => void
-  /** Begins on touch down and follows the finger, like a gesture-handler Pan with minDistance(0). */
+  /**
+   * Begins on touch down and follows the finger, like a gesture-handler Pan with minDistance(0).
+   * Pans on the views around it wait for it, like blocksExternalGesture.
+   */
   onTouch?: (event: TouchEvent) => void
 }
 
