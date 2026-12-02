@@ -114,6 +114,10 @@ export const fonts = {
 
 const STORAGE_KEY = "@bruinchat_theme";
 
+export function themeBackground(scheme: "light" | "dark") {
+  return (scheme === "dark" ? darkColors : lightColors).background;
+}
+
 type ThemeContextType = {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
