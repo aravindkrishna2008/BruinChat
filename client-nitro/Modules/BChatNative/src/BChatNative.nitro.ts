@@ -79,6 +79,21 @@ export interface NativeScrollMetrics {
   userScrolling: boolean
 }
 
+/**
+ * Tab bar styling from @react-navigation/bottom-tabs' screenOptions. Colors are processColor values;
+ * fonts are bundled font asset names. Unset fields keep the system look.
+ */
+export interface NativeTabBarAppearance {
+  activeTintColor?: number
+  inactiveTintColor?: number
+  backgroundColor?: number
+  borderColor?: number
+  labelFont?: string
+  labelFontSize?: number
+  badgeColor?: number
+  badgeFont?: string
+}
+
 export interface NativeThumbnail {
   uri: string
   width: number
@@ -135,6 +150,8 @@ export declare class BChatNative extends HybridObject {
   /** `light`, `dark`, `inverted` or `auto`. */
   setStatusBarStyle(style: string, animated: boolean): void
   setStatusBarHidden(hidden: boolean): void
+  /** Applies to every tab bar, current and future. */
+  setTabBarAppearance(appearance: NativeTabBarAppearance): void
 
   /** Keychain generic password lookup, compatible with expo-secure-store's item layout. */
   secureGetItem(key: string): string | undefined

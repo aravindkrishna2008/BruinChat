@@ -6,8 +6,7 @@ import { useTheme, fonts } from "../../context/ThemeContext";
 import { apiFetch } from "../../lib/api";
 
 // Hand-ported from ../client/app/tabs/_layout.tsx. Ionicons tab icons map to
-// SF Symbols. NitroUI 0.2.1 cannot set the tab bar's tint, background or
-// label font, or the badge color, so those screenOptions are kept but ignored.
+// SF Symbols.
 export default function TabLayout() {
   const { colors } = useTheme();
   const router = useRouter();
@@ -101,6 +100,7 @@ export default function TabLayout() {
           // Hidden for everyone except admins; the API enforces it too.
           href: isAdmin ? undefined : null,
           tabBarBadge: pendingReports > 0 ? pendingReports : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.danger, fontFamily: fonts.bold },
           tabBarIcon: { sfSymbol: "checkmark.shield.fill" },
         }}
         listeners={{
