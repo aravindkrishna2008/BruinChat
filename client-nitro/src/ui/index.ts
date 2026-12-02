@@ -20,7 +20,13 @@ export { StatusBar, setStatusBarStyle, setStatusBarHidden, type StatusBarProps, 
 export { Icon, Ionicons, iconImage, type IconProps, type IoniconName } from './Icon'
 export { StyleSheet, Dimensions, useWindowDimensions, useColorScheme, Keyboard, Platform, AccessibilityInfo, type ScaledSize } from './apis'
 export { LayoutAnimation, type LayoutAnimationConfig } from './LayoutAnimation'
-export { constrainPanGestures, type PanDirection } from './gestures'
+export { constrainPanGestures, constrainPanToSwipeDown, type PanDirection } from './gestures'
 export type { StyleProp, ViewStyle, TextStyle, ImageStyle } from './styles'
 export type { NativeScrollEvent, NativeSyntheticEvent } from './scroll'
 export type { EdgeInsets } from 'nitro-ui-renderer'
+export { VideoView, type VideoViewProps, type VideoViewHandle } from './VideoView'
+export { GestureView, type GestureViewProps, type PinchEvent, type TouchEvent } from './GestureView'
+export { AnimatedValue, Easing, batch, interpolate, react, type EasingFunction, type TimingConfig, type SpringConfig, type DecayConfig } from './motion'
+export {
+  GestureRecognizerState, PanGestureRecognizer, TapGestureRecognizer, LongPressGestureRecognizer, AnimationCurve,
+} from 'nitro-ui-renderer'

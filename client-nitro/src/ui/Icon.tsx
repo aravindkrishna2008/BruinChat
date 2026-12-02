@@ -28,6 +28,7 @@ const symbols = {
   'logo-google': null,
   'paw-outline': 'pawprint',
   'pencil': 'pencil',
+  'play': 'play.fill',
   'people-outline': 'person.2',
   'person': 'person.fill',
   'person-circle-outline': 'person.crop.circle',
