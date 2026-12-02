@@ -179,6 +179,14 @@ export declare class BChatNative extends HybridObject {
    */
   constrainPanGestures(view: View, direction: string, ratio: number): void
 
+  /**
+   * Calls `listener(true)` when a touch lands on `view` and `listener(false)` when it lifts, moves
+   * off, or a scroll view takes it, without affecting the view's recognizers. Touches that start on
+   * a nested observed view go to that one only. Returns an id for unobservePressState.
+   */
+  observePressState(view: View, listener: (pressed: boolean) => void): number
+  unobservePressState(id: number): void
+
   /** UIAccessibility.isReduceMotionEnabled. */
   readonly reduceMotionEnabled: boolean
   /** Calls `listener` when Reduce Motion is turned on or off. Returns an id for unobserveReduceMotion. */

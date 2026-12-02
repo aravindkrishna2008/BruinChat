@@ -127,6 +127,14 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     MainActor.assumeIsolated { PanConstraint.install(on: view, direction: direction, ratio: ratio) }
   }
 
+  func observePressState(view: any HybridViewSpec, listener: any Callback<(Bool), Void>) throws -> Double {
+    return MainActor.assumeIsolated { Double(PressStateObservers.observe(view, listener: listener)) }
+  }
+
+  func unobservePressState(id: Double) throws {
+    MainActor.assumeIsolated { PressStateObservers.unobserve(Int(id)) }
+  }
+
   var reduceMotionEnabled: Bool {
     return MainActor.assumeIsolated { UIAccessibility.isReduceMotionEnabled }
   }

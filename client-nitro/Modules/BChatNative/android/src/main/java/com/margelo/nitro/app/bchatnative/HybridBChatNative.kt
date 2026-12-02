@@ -50,6 +50,8 @@ class HybridBChatNative : HybridBChatNativeSpec() {
     Promise.rejected(UnsupportedOperationException("iOS only"))
 
   override fun constrainPanGestures(view: com.margelo.nitro.renderer.HybridViewSpec, direction: String, ratio: Double) {}
+  override fun observePressState(view: com.margelo.nitro.renderer.HybridViewSpec, listener: com.margelo.nitro.core.Callback<(pressed: Boolean) -> Unit>): Double = 0.0
+  override fun unobservePressState(id: Double) {}
   override val reduceMotionEnabled: Boolean get() = false
   override fun observeReduceMotion(listener: com.margelo.nitro.core.Callback<(enabled: Boolean) -> Unit>): Double = 0.0
   override fun unobserveReduceMotion(id: Double) {}
