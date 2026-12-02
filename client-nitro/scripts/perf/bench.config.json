@@ -1,0 +1,14 @@
+{
+  "bundleId": "com.bchatdevx.bchat",
+  "axe": "/Users/aravind/.local/bin/axe",
+  "settleAfterBootMs": 45000,
+  "settleMs": 3000,
+  "launchRecordMs": 7000,
+  "chatRecordMs": 4000,
+  "scrollIdleWindowMs": 5000,
+  "scroll": { "x": 200, "top": 350, "bottom": 650, "duration": 0.5, "postDelay": 0.6, "sequence": ["up", "up", "up", "up", "down", "down", "down", "down", "up", "up", "up", "up"], "tailMs": 1500 },
+  "sides": {
+    "A": { "name": "Expo SDK 54 / RN 0.81.5 (main client/)", "executable": "BChat", "chatRow": { "x": 201, "y": 196 } },
+    "B": { "name": "NitroUI 0.2.1 (feat/nitro-ui client-nitro/)", "executable": "NitroUI", "chatRow": { "x": 201, "y": 196 } }
+  }
+}
