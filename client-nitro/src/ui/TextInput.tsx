@@ -68,6 +68,8 @@ const DEFAULT_FONT_SIZE = 14
  * React Native's TextInput on NitroUI. `value` is emulated as a controlled prop: the native text
  * follows it after every render, and `maxLength` rejects longer edits natively.
  */
+export type TextInput = TextInputHandle
+
 export function TextInput(props: TextInputProps) {
   const {
     value, defaultValue, onChangeText, placeholder, placeholderTextColor, multiline = false, maxLength,

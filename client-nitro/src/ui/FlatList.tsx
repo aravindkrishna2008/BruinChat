@@ -118,6 +118,8 @@ const uprightHorizontal = { transform: [{ scaleX: -1 }] } as const
  * (as React Native does), and onScroll, onEndReached and the scroll methods read the native
  * UICollectionView. contentContainerStyle contributes its padding only.
  */
+export type FlatList<_ItemT = unknown> = FlatListHandle
+
 export function FlatList<T>(props: FlatListProps<T>) {
   const {
     data, renderItem, keyExtractor, extraData, horizontal, inverted, style, contentContainerStyle, ListHeaderComponent,

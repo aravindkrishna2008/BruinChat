@@ -31,6 +31,7 @@ class HybridBChatNative : HybridBChatNativeSpec() {
     Promise.rejected(UnsupportedOperationException("iOS only"))
   override fun setStatusBarStyle(style: String, animated: Boolean) {}
   override fun setStatusBarHidden(hidden: Boolean) {}
+  override fun setTabBarAppearance(appearance: NativeTabBarAppearance) {}
   override fun secureGetItem(key: String): String? = unsupported()
   override fun secureSetItem(key: String, value: String, accessible: Double): Unit = unsupported()
   override fun secureDeleteItem(key: String): Unit = unsupported()

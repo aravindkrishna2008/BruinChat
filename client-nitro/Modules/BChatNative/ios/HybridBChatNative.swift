@@ -170,6 +170,12 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     }
   }
 
+  func setTabBarAppearance(appearance: NativeTabBarAppearance) throws {
+    MainActor.assumeIsolated {
+      TabBarStyling.apply(appearance)
+    }
+  }
+
   // MARK: Keychain
 
   func secureGetItem(key: String) throws -> String? {
