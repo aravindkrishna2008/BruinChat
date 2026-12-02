@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "bchatmedia"
+  ],
+  "apple": {
+    "moduleName": "BChatMedia"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "bchatmedia"
+    ],
+    "cxxLibName": "BChatMedia"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
