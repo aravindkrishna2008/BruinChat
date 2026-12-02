@@ -7,6 +7,7 @@
 // references are seeded and signed with fixture credentials, so image tiles
 // render as broken unless real CLOUDINARY_* values are set in the environment.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -41,10 +42,15 @@ const USERS = {
   banned: id("6500", 10),
   decline: id("6500", 11),
   u6banned: id("6500", 20),
+  media: id("6500", 30),
 };
 const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3), ling20: id("6510", 4) };
 const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16), ling20: id("6520", 4) };
 const REPORT = id("6540", 1);
+// A DM full of photos and videos whose files the fixture serves itself
+// (scripts/fixture-media), so the media viewer can be checked without Cloudinary.
+const MEDIA_CHAT = id("6524", 1);
+const MEDIA_DIR = path.join(here, "fixture-media");
 
 async function main() {
   const requestedPort = Number(arg("port", process.env.PORT || 3000));
@@ -86,6 +92,17 @@ async function main() {
   await mongoose.connect(mongo.getUri(), { dbName: "bchat-fixture" });
   await mongoose.connection.syncIndexes();
 
+  // Seeded media whose file is in scripts/fixture-media is delivered from this
+  // server instead of a signed Cloudinary link the simulator can't reach.
+  const cloudinary = require("cloudinary").v2;
+  const privateDownloadUrl = cloudinary.utils.private_download_url;
+  let mediaBase = "";
+  cloudinary.utils.private_download_url = (publicId, format, options) => {
+    const file = `${String(publicId).split("/").pop()}.${format}`;
+    if (mediaBase && String(publicId).startsWith("messages/") && existsSync(path.join(MEDIA_DIR, file))) return `${mediaBase}/__fixture/media/${file}`;
+    return privateDownloadUrl(publicId, format, options);
+  };
+
   const accounts = await seed(models, CURRENT_TERMS_VERSION);
   const reviewer = await getReviewUser();
   accounts.review = { user: reviewer, note: `review login ${REVIEW_EMAIL} / ${REVIEW_PASSWORD}; demo chat created by the server` };
@@ -115,6 +132,11 @@ async function main() {
       major: user.major ?? null, goal: user.goal ?? null, pushToken: user.pushToken ?? null,
       courses: (user.courses ?? []).map((c) => `${c.subjectArea} ${c.number}`),
     });
+  });
+  // Range requests work (res.sendFile), which AVPlayer needs for video.
+  app.get("/__fixture/media/:file", (req, res) => {
+    if (!/^[\w-]+\.(jpg|png|mp4)$/.test(req.params.file)) return res.status(404).end();
+    res.sendFile(req.params.file, { root: MEDIA_DIR }, (error) => error && !res.headersSent && res.status(404).end());
   });
   app.get("/__fixture/feedback", async (_req, res) => res.json(await models.Feedback.find().lean()));
   // Puts a seeded user into a posting state, to exercise the client's send-error routing.
@@ -164,6 +186,7 @@ async function main() {
   configureSockets(io);
   const port = await listen(httpServer, requestedPort);
   const url = `http://localhost:${port}`;
+  mediaBase = url;
 
   console.log(`\nBChat fixture backend: ${url}`);
   if (port !== 3000) console.log(`Port 3000 was busy. Point the app here: bun scripts/use-fixture.ts ${url}`);
@@ -174,6 +197,7 @@ async function main() {
   }
   console.log(`\nChats: CS 35L ${CHATS.cs35l}, MATH 32B ${CHATS.math32b}, PHYSICS 1A ${CHATS.physics1a} (normal is not a member), DM normal<->second ${CHATS.dm}`);
   console.log(`       LING 20 ${CHATS.ling20} (${LING20_MESSAGES} messages, more than one page)`);
+  console.log(`       Media DM normal<->media ${MEDIA_CHAT} (photos and videos served from ${url}/__fixture/media)`);
   console.log(`Pending report ${REPORT} (normal reported a message in CS 35L)`);
 
   const shutdown = async () => {
@@ -419,8 +443,40 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     await post(id("6521", i + 1), [["second", `Welcome to ${course.subjectArea} ${course.number}!`]], 60 * (i + 1));
   }
 
+  const mediaUser = await User.create({
+    _id: USERS.media, username: "mo", email: "mo@g.ucla.edu", displayName: "Mo Media", ...onboarded,
+    year: "Sophomore", major: "Design Media Arts",
+  });
+  await Chat.create({ _id: MEDIA_CHAT, name: "Direct message", kind: "direct", isGroup: false,
+    directKey: [USERS.normal, USERS.media].sort().join(":"), members: [USERS.normal, USERS.media].sort(), createdBy: USERS.media });
+  const mediaRef = (owner, file) => {
+    const [name, ext] = file.split(".");
+    const type = ext === "mp4" ? "video" : "image";
+    return { url: `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/${type}/authenticated/v1/messages/${owner}/${name}.${ext}`, type };
+  };
+  const MEDIA_SCRIPT = [
+    [USERS.media, "", ["landscape.jpg"]],
+    [USERS.media, "this one is really tall", ["tall.jpg"]],
+    [USERS.normal, "", ["portrait.jpg"]],
+    [USERS.media, "", ["clip.mp4"]],
+    [USERS.media, "", ["set1.jpg", "set2.jpg"]],
+    [USERS.media, "", ["set3.jpg", "portrait-clip.mp4", "set4.jpg"]],
+    [USERS.media, "the whole album", ["set1.jpg", "set2.jpg", "set3.jpg", "set4.jpg", "set5.jpg", "set6.jpg"]],
+    [USERS.normal, "these are great"],
+  ];
+  for (const [i, [sender, text, files = []]] of MEDIA_SCRIPT.entries()) {
+    const at = new Date(now - (30 - i * 3) * 60_000);
+    const media = files.map((file) => mediaRef(sender, file));
+    await Message.create({
+      _id: id("6534", i + 1), chatId: MEDIA_CHAT, senderId: sender, text, createdAt: at, updatedAt: at,
+      ...(media.length && { mediaUrls: media.map((m) => m.url), mediaTypes: media.map((m) => m.type), mediaUrl: media[0].url }),
+    });
+    if (i === MEDIA_SCRIPT.length - 1) await Chat.updateOne({ _id: MEDIA_CHAT }, { lastMessageAt: at });
+  }
+
   return {
     normal: { user: users.normal, note: "onboarded; CS 35L, MATH 32B, DM with second" },
+    media: { user: mediaUser, note: "DM with normal full of photos and videos (served by the fixture)" },
     many: { user: manyUser, note: "onboarded; 26 class chats (inbox pagination)" },
     empty: { user: emptyUser, note: "onboarded; no courses or chats (empty inbox)" },
     second: { user: users.second, note: "onboarded; posts the image and the DM" },
