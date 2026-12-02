@@ -75,11 +75,19 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     let promise: any Promise<Void> = .pending()
     MainActor.assumeIsolated {
       let presented = controller.viewController
-      guard presented.presentingViewController != nil else {
+      guard let presenting = presented.presentingViewController else {
         promise.resolve()
         return
       }
-      presented.dismiss(animated: animated) {
+      // presented.dismiss would only remove what sits over this modal and leave
+      // the modal up, so dismiss from its presenter. An alert shown over it in
+      // the same tick it closes (React commits the close later) is put back
+      // straight away instead of being lost with it, as React Native keeps it.
+      let alert = presented.presentedViewController as? UIAlertController
+      presenting.dismiss(animated: animated && alert == nil) {
+        if let alert, alert.presentingViewController == nil, let top = TopViewController.find() {
+          top.present(alert, animated: false)
+        }
         promise.resolve()
       }
     }
@@ -111,6 +119,24 @@ final class HybridBChatNative: HybridBChatNativeSpec {
 
   func scrollTo(view: any HybridViewSpec, x: Double, y: Double, animated: Bool) throws {
     MainActor.assumeIsolated { ScrollBridge.scrollTo(view, x: x, y: y, animated: animated) }
+  }
+
+  // MARK: Gestures and accessibility
+
+  func constrainPanGestures(view: any HybridViewSpec, direction: String, ratio: Double) throws {
+    MainActor.assumeIsolated { PanConstraint.install(on: view, direction: direction, ratio: ratio) }
+  }
+
+  var reduceMotionEnabled: Bool {
+    return MainActor.assumeIsolated { UIAccessibility.isReduceMotionEnabled }
+  }
+
+  func observeReduceMotion(listener: any Callback<(Bool), Void>) throws -> Double {
+    return MainActor.assumeIsolated { Double(ReduceMotionObservers.add(listener)) }
+  }
+
+  func unobserveReduceMotion(id: Double) throws {
+    MainActor.assumeIsolated { ReduceMotionObservers.remove(Int(id)) }
   }
 
   // MARK: Dialogs

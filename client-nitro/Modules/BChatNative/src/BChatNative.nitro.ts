@@ -170,4 +170,17 @@ export declare class BChatNative extends HybridObject {
   getFileInfo(uri: string): NativeFileInfo
   /** Writes a JPEG frame of a local or remote video at `timeMs` to the caches directory. */
   getVideoThumbnail(uri: string, timeMs: number, quality: number): Promise<NativeThumbnail>
+
+  /**
+   * Lets the UIPanGestureRecognizers attached to `view` begin only for drags along `direction`
+   * (`left`, `right`, `horizontal` or `vertical`) whose main-axis movement exceeds `ratio` times the
+   * cross-axis movement. Other drags fail the pan, so an enclosing scroll view can take them.
+   */
+  constrainPanGestures(view: View, direction: string, ratio: number): void
+
+  /** UIAccessibility.isReduceMotionEnabled. */
+  readonly reduceMotionEnabled: boolean
+  /** Calls `listener` when Reduce Motion is turned on or off. Returns an id for unobserveReduceMotion. */
+  observeReduceMotion(listener: (enabled: boolean) => void): number
+  unobserveReduceMotion(id: number): void
 }

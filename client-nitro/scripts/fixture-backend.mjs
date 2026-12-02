@@ -42,8 +42,8 @@ const USERS = {
   decline: id("6500", 11),
   u6banned: id("6500", 20),
 };
-const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3) };
-const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16) };
+const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3), ling20: id("6510", 4) };
+const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16), ling20: id("6520", 4) };
 const REPORT = id("6540", 1);
 
 async function main() {
@@ -117,6 +117,21 @@ async function main() {
     });
   });
   app.get("/__fixture/feedback", async (_req, res) => res.json(await models.Feedback.find().lean()));
+  // Puts a seeded user into a posting state, to exercise the client's send-error routing.
+  //   {"as": "normal", "banned": true}  {"as": "normal", "mutedMinutes": 30}  {"as": "normal", "termsAccepted": false}
+  //   {"as": "normal", "reset": true} clears all three.
+  app.post("/__fixture/user-state", async (req, res) => {
+    const account = accounts[req.body?.as];
+    if (!account) return res.status(400).json({ error: `Unknown user "${req.body?.as}"` });
+    const { banned, mutedMinutes, termsAccepted, reset } = req.body;
+    const update = {};
+    if (reset || banned !== undefined) update.bannedAt = banned && !reset ? new Date() : null;
+    if (reset || mutedMinutes !== undefined) update.mutedUntil = mutedMinutes && !reset ? new Date(Date.now() + mutedMinutes * 60_000) : null;
+    if (reset || termsAccepted !== undefined) update.termsVersion = termsAccepted === false && !reset ? null : CURRENT_TERMS_VERSION;
+    const user = await models.User.findByIdAndUpdate(account.user._id, update, { new: true }).lean();
+    console.log(`[fixture] user-state ${req.body.as}: bannedAt=${user.bannedAt} mutedUntil=${user.mutedUntil} termsVersion=${user.termsVersion}`);
+    res.json({ bannedAt: user.bannedAt, mutedUntil: user.mutedUntil, termsVersion: user.termsVersion });
+  });
   app.get("/__fixture/users", (_req, res) =>
     res.json(Object.fromEntries(Object.entries(accounts).map(([key, { user }]) => [key, {
       id: String(user._id), username: user.username, displayName: user.displayName, role: user.role, token: tokens[key],
@@ -158,6 +173,7 @@ async function main() {
     console.log(`           ${tokens[key]}`);
   }
   console.log(`\nChats: CS 35L ${CHATS.cs35l}, MATH 32B ${CHATS.math32b}, PHYSICS 1A ${CHATS.physics1a} (normal is not a member), DM normal<->second ${CHATS.dm}`);
+  console.log(`       LING 20 ${CHATS.ling20} (${LING20_MESSAGES} messages, more than one page)`);
   console.log(`Pending report ${REPORT} (normal reported a message in CS 35L)`);
 
   const shutdown = async () => {
@@ -248,6 +264,13 @@ const PHYSICS_SCRIPT = [
   ["third", "lab report due tonight right?"],
   ["second", "11:59, yeah"],
 ];
+
+// A long class chat, so scrolling up has older pages to load (the server sends 50 at a time).
+const LING20_MESSAGES = 75;
+const LING20_SCRIPT = Array.from({ length: LING20_MESSAGES }, (_, i) => [
+  ["second", "third", "normal"][i % 3],
+  `ling 20 history #${i + 1}: ${["phonology drills", "syntax trees again", "morphology quiz?", "who has the IPA chart", "section notes posted"][i % 5]}`,
+]);
 
 async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
   const now0 = Date.now();
@@ -356,6 +379,12 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     reporterId: USERS.normal, targetType: "user", targetId: USERS.third, reason: "harassment",
     details: "Rude in DMs", status: "actioned", actions: ["warned"], resolvedBy: USERS.admin, resolvedAt: new Date(),
   });
+  const ling20 = await Course.create({ _id: COURSES.ling20, subjectArea: "LING", number: "20", title: "Introduction to Linguistic Analysis", term: "26F" });
+  await User.updateMany({ _id: { $in: [USERS.normal, USERS.second, USERS.third] } }, { $push: { courses: COURSES.ling20 } });
+  await Chat.create({ _id: CHATS.ling20, name: chatName(ling20), kind: "class", isGroup: true, course: COURSES.ling20,
+    members: members("normal", "second", "third"), createdBy: USERS.second });
+  await post(CHATS.ling20, LING20_SCRIPT, 60 * 72 + LING20_MESSAGES * 7);
+
   await Report.create({
     _id: REPORT, reporterId: USERS.normal, targetType: "message", targetId: reportedMessage._id,
     reason: "spam", details: "Advertising in the class chat",
@@ -378,7 +407,7 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     _id: USERS.empty, username: "eli", email: "eli@g.ucla.edu", displayName: "Eli Empty", ...onboarded,
     year: "Freshman", major: "Undeclared",
   });
-  const MANY_SUBJECTS = ["ENGL", "HIST", "CHEM", "BIOL", "ECON", "PSYCH", "STATS", "ART", "MUSC", "PHIL", "LING", "SOCIO", "GEOG"];
+  const MANY_SUBJECTS = ["ENGL", "HIST", "CHEM", "BIOL", "ECON", "PSYCH", "STATS", "ART", "MUSC", "PHIL", "ASTR", "SOCIO", "GEOG"];
   const manyCourses = await Course.insertMany(Array.from({ length: 26 }, (_, i) => ({
     _id: id("6511", i + 1), subjectArea: MANY_SUBJECTS[i % MANY_SUBJECTS.length], number: `${10 + i}`, title: `Seminar ${i + 1}`, term: "26F",
   })));
