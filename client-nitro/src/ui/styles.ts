@@ -169,6 +169,8 @@ export interface ConvertedStyle {
   shared: SharedStyleProps
   /** Per-side borders that NitroUI can't draw; the View draws them as edge strips. */
   edges?: { top?: BorderSide; right?: BorderSide; bottom?: BorderSide; left?: BorderSide }
+  /** A dashed or dotted border, which the View draws as a stroked overlay. */
+  dashed?: { width: number; color: ColorValue; radius: number; dotted: boolean }
   /** Corner radii that differ per corner; the View masks them. */
   corners?: CornerRadii
   hidden: boolean
@@ -314,7 +316,19 @@ function convert(style: AnyStyle): ConvertedStyle {
   const widths = sides.map((side) => style[`border${side}Width`] ?? (side === 'Left' ? style.borderStartWidth : side === 'Right' ? style.borderEndWidth : undefined) ?? style.borderWidth ?? 0)
   const colors = sides.map((side) => style[`border${side}Color`] ?? style.borderColor ?? 'black')
   const uniform = widths.every((w) => w === widths[0]) && colors.every((c) => c === colors[0])
-  if (uniform) {
+  const maxWidth = Math.max(...widths)
+  if ((style.borderStyle === 'dashed' || style.borderStyle === 'dotted') && maxWidth > 0) {
+    // RN strokes one path at the widest side's width, and draws nothing when side colors differ.
+    delete drawing.borderColor
+    sides.forEach((side, index) => {
+      const padding = sidePadding(style, side)
+      if (typeof padding === 'string') return
+      layout[`padding${side}`] = (padding ?? 0) + widths[index]!
+    })
+    if (colors.every((c) => c === colors[0])) {
+      result.dashed = { width: maxWidth, color: colors[0]!, radius: style.borderRadius ?? 0, dotted: style.borderStyle === 'dotted' }
+    }
+  } else if (uniform) {
     if (widths[0]! > 0) {
       layout.borderWidth = widths[0]
       drawing.borderColor = colors[0]

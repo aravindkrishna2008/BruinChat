@@ -9,6 +9,7 @@ import {
   type SharedStyleProps,
   type ViewRef,
 } from 'nitro-ui-renderer'
+import { DashedBorderHost } from 'app-bchatnative'
 import { convertStyle, type AnyStyle, type ConvertedStyle, type CornerRadii, type Layout, type StyleProp, type ViewStyle } from './styles'
 
 export type GestureRecognizer = NonNullable<SharedViewProps['gestureRecognizers']>[number]
@@ -94,6 +95,19 @@ function EdgeBorders({ edges }: { edges: NonNullable<ConvertedStyle['edges']> })
   )
 }
 
+function DashedBorder({ dashed }: { dashed: NonNullable<ConvertedStyle['dashed']> }) {
+  return (
+    <DashedBorderHost
+      isUserInteractionEnabled={false}
+      layout={fill}
+      strokeColor={dashed.color}
+      lineWidth={dashed.width}
+      radius={dashed.radius}
+      dotted={dashed.dotted}
+    />
+  )
+}
+
 /** An alpha mask made of four quarters, each rounding its outer corner with its own radius. */
 function CornerMask({ radii }: { radii: CornerRadii }) {
   const quarter = { position: 'absolute', width: '50%', height: '50%' } as const
@@ -174,6 +188,7 @@ export function View(props: ViewProps) {
         {background !== undefined && <NView isUserInteractionEnabled={false} layout={fill} style={{ background }} />}
         {children}
         {converted.edges && <EdgeBorders edges={converted.edges} />}
+        {converted.dashed && <DashedBorder dashed={converted.dashed} />}
       </NativeMaskedView>
     )
   }
@@ -188,6 +203,7 @@ export function View(props: ViewProps) {
     >
       {children}
       {converted.edges && <EdgeBorders edges={converted.edges} />}
+        {converted.dashed && <DashedBorder dashed={converted.dashed} />}
     </NView>
   )
 }
