@@ -1,5 +1,2 @@
-import { Placeholder } from "../navigation/Placeholder";
-
-export default function Screen() {
-  return <Placeholder route="/direct" />;
-}
+import ConversationInbox from "../components/conversation/ConversationInbox";
+export default function DirectMessages() { return <ConversationInbox direct />; }
