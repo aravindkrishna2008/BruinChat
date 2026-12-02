@@ -72,6 +72,7 @@ async function main() {
     Message: require(path.join(repoRoot, "models/Message.js")),
     Course: require(path.join(repoRoot, "models/Course.js")),
     Report: require(path.join(repoRoot, "models/Report.js")),
+    Feedback: require(path.join(repoRoot, "models/Feedback.js")),
   };
 
   console.log("Starting in-memory MongoDB (the first run downloads mongod)...");
@@ -99,6 +100,7 @@ async function main() {
       res.status(400).json({ error: error.message });
     }
   });
+  app.get("/__fixture/feedback", async (_req, res) => res.json(await models.Feedback.find().lean()));
   app.get("/__fixture/users", (_req, res) =>
     res.json(Object.fromEntries(Object.entries(accounts).map(([key, { user }]) => [key, {
       id: String(user._id), username: user.username, displayName: user.displayName, role: user.role, token: tokens[key],

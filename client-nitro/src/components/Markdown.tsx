@@ -161,6 +161,8 @@ function makeStyles(colors: Colors) {
       lineHeight: 22,
       color: colors.brand,
       width: 18,
+      // NitroUI centers a label in a stretched row; React Native pins it to the top.
+      alignSelf: "flex-start",
     },
     liText: {
       flex: 1,

@@ -78,7 +78,8 @@ export default function Settings() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setFeedbackText("");
       setFeedbackVisible(false);
-      Alert.alert("Thanks!", "Your feedback was submitted.");
+      // An alert raised in the same tick is torn down with the modal that is still dismissing.
+      setTimeout(() => Alert.alert("Thanks!", "Your feedback was submitted."), 400);
     } catch (err: any) {
       Alert.alert("Error", "Could not submit feedback. Try again.");
     } finally {
