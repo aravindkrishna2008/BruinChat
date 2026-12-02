@@ -1,4 +1,3 @@
-// STUB: owned by U4 (copied unchanged from ../client so SwipeToReply can read it)
 import { useEffect } from "react";
 
 // The viewer and the gallery are Modals, but React Native still offers their
