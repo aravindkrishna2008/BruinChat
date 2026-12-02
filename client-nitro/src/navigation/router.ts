@@ -114,5 +114,5 @@ export function Link({ href, style, children }: { href: Href; style?: StyleProp<
     if (typeof href === "string" && EXTERNAL.test(href)) Linking.openURL(href).catch(() => {});
     else router.push(href);
   };
-  return createElement(Text, { style, onPress }, children);
+  return createElement(Text, { style, onPress, accessibilityRole: "link" }, children);
 }

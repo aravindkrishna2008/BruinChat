@@ -3,6 +3,7 @@ import { GestureRecognizerState, type ViewRef } from 'nitro-ui-renderer'
 import { GestureHost } from 'app-bchatmedia'
 import { convertStyle, type AnyStyle, type StyleProp } from './styles'
 import { createViewHandle, type ViewProps } from './View'
+import { useAccessibility } from './accessibility'
 
 export interface PinchEvent {
   state: GestureRecognizerState
@@ -37,6 +38,7 @@ export function GestureView(props: GestureViewProps) {
   const nativeRef = useRef<ViewRef | null>(null)
   const getNative = useCallback(() => nativeRef.current, [])
   useImperativeHandle(ref, () => createViewHandle(getNative), [getNative])
+  useAccessibility(props, getNative)
   const handlers = useRef({ onPinch, onTouch })
   handlers.current = { onPinch, onTouch }
   const pinch = useCallback((state: number, scale: number, focalX: number, focalY: number) => {

@@ -52,6 +52,7 @@ class HybridBChatNative : HybridBChatNativeSpec() {
   override fun constrainPanGestures(view: com.margelo.nitro.renderer.HybridViewSpec, direction: String, ratio: Double) {}
   override fun observePressState(view: com.margelo.nitro.renderer.HybridViewSpec, listener: com.margelo.nitro.core.Callback<(pressed: Boolean) -> Unit>): Double = 0.0
   override fun unobservePressState(id: Double) {}
+  override fun setAccessibility(view: com.margelo.nitro.renderer.HybridViewSpec, accessibility: NativeAccessibility, onAction: com.margelo.nitro.core.Callback<(name: String) -> Unit>) {}
   override val reduceMotionEnabled: Boolean get() = false
   override fun observeReduceMotion(listener: com.margelo.nitro.core.Callback<(enabled: Boolean) -> Unit>): Double = 0.0
   override fun unobserveReduceMotion(id: Double) {}

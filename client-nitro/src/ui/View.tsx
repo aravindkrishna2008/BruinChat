@@ -10,6 +10,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { DashedBorderHost } from 'app-bchatnative'
+import { useAccessibility, type AccessibilityProps } from './accessibility'
 import { convertStyle, type AnyStyle, type ConvertedStyle, type CornerRadii, type Layout, type StyleProp, type ViewStyle } from './styles'
 
 export type GestureRecognizer = NonNullable<SharedViewProps['gestureRecognizers']>[number]
@@ -46,21 +47,14 @@ export function createViewHandle(getNative: () => ViewRef | null): ViewHandle {
   }
 }
 
-/** Accessibility and testing props React Native accepts; NitroUI 0.2.1 has no equivalent, so they are ignored. */
-export interface IgnoredViewProps {
+/**
+ * Props every React Native view accepts. The accessibility props are applied with useAccessibility;
+ * the rest have no NitroUI equivalent and are ignored.
+ */
+export interface IgnoredViewProps extends AccessibilityProps {
   testID?: string
   nativeID?: string
-  accessible?: boolean
-  accessibilityLabel?: string
-  accessibilityHint?: string
-  accessibilityRole?: string
-  accessibilityState?: object
-  accessibilityValue?: object
-  accessibilityActions?: readonly object[]
-  onAccessibilityAction?: (event: never) => void
-  accessibilityElementsHidden?: boolean
   importantForAccessibility?: string
-  accessibilityViewIsModal?: boolean
   collapsable?: boolean
   hitSlop?: number | object
   removeClippedSubviews?: boolean
@@ -166,6 +160,7 @@ export function View(props: ViewProps) {
   const getNative = useCallback(() => nativeRef.current, [])
   useImperativeHandle(ref, () => createViewHandle(getNative), [getNative])
   useOnLayout(onLayout, getNative)
+  useAccessibility(props, getNative)
 
   const events = pointerEvents ?? converted.pointerEvents
   const interactive = events === 'none' ? false : undefined
