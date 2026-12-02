@@ -15,7 +15,7 @@ It listens on port 3000, or the next free port if 3000 is busy, and prints
 that URL. The script sets its own `JWT_SECRET`, turns on review login
 (`reviewer@bchat.test` / `fixture-review-password`), puts rate limits in
 shadow mode, and prints a JWT for every seeded user. To get them again, call
-`curl localhost:3000/__fixture/users`.
+`curl localhost:3000/__fixture/users`; `GET /__fixture/db/user/<key|id>` returns one user's stored profile fields.
 
 | `--as`       | id                         | user                                              |
 | ------------ | -------------------------- | ------------------------------------------------- |
@@ -25,6 +25,11 @@ shadow mode, and prints a JWT for every seeded user. To get them again, call
 | `admin`      | `650000000000000000000004` | @ada, role admin (1 pending report)               |
 | `terms`      | `650000000000000000000005` | @tess, has not accepted the terms                 |
 | `onboarding` | `650000000000000000000006` | @quinn, no year (questionnaire)                   |
+| `many`       | `650000000000000000000007` | @maya, 26 class chats (inbox pagination)          |
+| `empty`      | `650000000000000000000008` | @eli, no courses or chats (empty inbox)           |
+| `muted`      | `650000000000000000000009` | @dana, muted 5 days, pending user report          |
+| `banned`     | `650000000000000000000010` | @evan, banned (server rejects its token)          |
+| `decline`    | `650000000000000000000011` | @dara, terms not accepted (decline path)          |
 | `review`     | from server                | App Review demo user                              |
 | `signed-out` | -                          | no token                                          |
 

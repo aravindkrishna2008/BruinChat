@@ -1,7 +1,7 @@
 // Runs ../server (Express + socket.io) against an in-memory MongoDB with
 // seeded data, for driving the NitroUI app on a simulator. See docs/RUNNING.md.
 //
-//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|second|third|admin|terms|onboarding|many|empty|review|signed-out|keep]
+//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|second|third|admin|terms|decline|onboarding|many|empty|muted|banned|review|signed-out|keep]
 //
 // Run `npm ci` in ../server first. Cloudinary is not reachable: media
 // references are seeded and signed with fixture credentials, so image tiles
@@ -39,6 +39,7 @@ const USERS = {
   empty: id("6500", 8),
   muted: id("6500", 9),
   banned: id("6500", 10),
+  decline: id("6500", 11),
 };
 const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3) };
 const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16) };
@@ -101,6 +102,17 @@ async function main() {
     } catch (error) {
       res.status(400).json({ error: error.message });
     }
+  });
+  // The stored profile of a seeded user (by key) or any user id, to check what the app saved.
+  app.get("/__fixture/db/user/:who", async (req, res) => {
+    const userId = accounts[req.params.who]?.user._id ?? req.params.who;
+    const user = await models.User.findById(userId).populate("courses", "subjectArea number title").lean();
+    if (!user) return res.status(404).json({ error: "no such user" });
+    res.json({
+      id: String(user._id), username: user.username, termsVersion: user.termsVersion ?? null, year: user.year ?? null,
+      major: user.major ?? null, goal: user.goal ?? null, pushToken: user.pushToken ?? null,
+      courses: (user.courses ?? []).map((c) => `${c.subjectArea} ${c.number}`),
+    });
   });
   app.get("/__fixture/users", (_req, res) =>
     res.json(Object.fromEntries(Object.entries(accounts).map(([key, { user }]) => [key, {
@@ -256,6 +268,9 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     onboarding: await User.create({
       _id: USERS.onboarding, username: "quinn", email: "quinn@g.ucla.edu", displayName: "Quinn New", ...onboarded,
     }),
+    decline: await User.create({
+      _id: USERS.decline, username: "dara", email: "dara@g.ucla.edu", displayName: "Dara Decline", emailVerified: true,
+    }),
   };
 
   const chatName = (course) => `${course.subjectArea} ${course.number} — ${course.title}`;
@@ -358,6 +373,7 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     onboarding: { user: users.onboarding, note: "Terms accepted, no year (session goes to the questionnaire)" },
     muted: { user: users.muted, note: "muted for 5 days; pending user report from normal" },
     banned: { user: users.banned, note: "banned; pending user report from second" },
+    decline: { user: users.decline, note: "has not accepted the Terms; for the decline path, so terms stays reusable" },
   };
 }
 

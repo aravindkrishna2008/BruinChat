@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "push"
+  ],
+  "apple": {
+    "moduleName": "Push"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "push"
+    ],
+    "cxxLibName": "Push"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

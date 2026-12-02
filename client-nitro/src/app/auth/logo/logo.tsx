@@ -1,12 +1,13 @@
 import { useEffect } from "react";
+import { Image, StyleSheet, LinearGradient } from "../../../ui";
 import { useRouter } from "../../../navigation/router";
-import { Placeholder } from "../../../navigation/Placeholder";
+import { useTheme } from "../../../context/ThemeContext";
 import { resolveSignedInRoute } from "../../../lib/session";
+import splashIcon from "../../../assets/splash-icon.png";
 
-// Placeholder for the splash (U1 ports its gradient and logo); the session
-// check below is the Expo screen's, unchanged.
 export default function Logo() {
   const router = useRouter();
+  const { colors } = useTheme();
 
   // Show the logo for at least a second while checking for a saved session,
   // so returning users skip sign-in.
@@ -21,5 +22,25 @@ export default function Logo() {
     };
   }, []);
 
-  return <Placeholder route="/auth/logo/logo" />;
+  return (
+    <LinearGradient colors={colors.gradients.backdrop} style={styles.container}>
+      <Image
+        source={splashIcon}
+        style={styles.icon}
+        resizeMode="contain"
+      />
+    </LinearGradient>
+  );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  icon: {
+    width: 120,
+    height: 120,
+  },
+});

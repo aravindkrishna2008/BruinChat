@@ -1,5 +1,12 @@
-import { Placeholder } from "../../navigation/Placeholder";
+import { useEffect } from "react";
+import { useRouter } from "../../navigation/router";
 
-export default function Screen() {
-  return <Placeholder route="/auth" />;
+export default function AuthIndex() {
+  const router = useRouter();
+
+  useEffect(() => {
+    router.replace("/auth/welcome/welcome");
+  }, [router]);
+
+  return null;
 }

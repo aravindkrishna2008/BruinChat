@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "googlesignin"
+  ],
+  "apple": {
+    "moduleName": "BChatGoogleSignIn"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "googlesignin"
+    ],
+    "cxxLibName": "GoogleSignIn"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
