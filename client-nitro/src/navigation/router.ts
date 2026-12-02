@@ -60,12 +60,9 @@ export const router = {
       const names = state.routes.map((r) => r.name);
       const count = Math.max(1, replaceCount(names, target.group));
       const kept = state.routes.slice(0, names.length - count);
-      // The new route takes over the replaced route's key, so its native
-      // screen stays and only the content changes. Removing a stack's only
-      // screen before adding the next one leaves UINavigationController empty.
-      const reused = state.routes[names.length - count]!;
-      const next = { ...stackRoute(target), key: reused.key };
-      navigationRef.dispatch(CommonActions.reset({ ...state, index: kept.length, routes: [...kept, next] }));
+      // A new route (new key) so the stack animates it in like a push, as
+      // expo-router's replace does; the replaced screens leave with it.
+      navigationRef.dispatch(CommonActions.reset({ ...state, index: kept.length, routes: [...kept, stackRoute(target)] }));
     });
   },
   back() {
