@@ -142,6 +142,9 @@ export function splitDrawing(style: StyleProps, gradient: LinearGradientBackgrou
 }
 
 /** React Native's View on NitroUI: RN styles, onLayout, pointerEvents and measure refs. */
+/** `useRef<View>(null)` types the ref as in React Native, where View is a class. */
+export type View = ViewHandle
+
 export function View(props: ViewProps) {
   const { style, children, pointerEvents, onLayout, ref, gestureRecognizers, gradient } = props
   const converted = convertStyle(style as StyleProp<AnyStyle>)

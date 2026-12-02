@@ -41,6 +41,8 @@ export interface ScrollViewProps extends IgnoredViewProps {
  * React Native's ScrollView on NitroUI. Sizes like RN (flexGrow 1, flexShrink 1) instead of
  * NitroUI's flex: 1, and `horizontal` lays the content out in a row.
  */
+export type ScrollView = ScrollViewHandle
+
 export function ScrollView(props: ScrollViewProps) {
   const {
     style, contentContainerStyle, children, horizontal = false, showsVerticalScrollIndicator, showsHorizontalScrollIndicator,
