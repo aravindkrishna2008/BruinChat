@@ -12,6 +12,8 @@ No blocker, major or cosmetic-regression found in the covered flows.
 | 2 | minor (fixture) | LING 20 history for ana | Load-older via `onEndReached` (`ConversationScreen.tsx:1025-1031`) | Works (ben: `GET .../messages?before=...75`, reaches #1). But for ana the first page is already complete (50 messages, `hasMore=false`) because ana blocked cam, so RUNNING.md's "LING 20 for load older" does not hold for `normal`. Use `second` | 02-ling20, 03-ling-oldest | Launch as normal, open LING 20, scroll up |
 | 3 | cosmetic (not a regression) | Delete-account modal | No keyboard avoidance (`settings.tsx:246-260`) | Same: with the keyboard up, Cancel / Delete forever sit under it | 58-delete-enabled | Settings > Delete account > tap the field |
 
+**Finding 1, resolved (port/F6).** It did not reproduce as a gesture bug. While a video plays, the bar hides after 2.5 s and stops taking touches, as in Expo. Under heavy machine load, this review's swipes landed after the bar had hidden, so they paged the video, which matches Expo. A drag that starts on the visible bar scrubbed in every F6 run on the unfixed build. F6 still made the scrubber block the viewer's pans explicitly, matching Expo's `blocksExternalGesture` (`Modules/BChatMedia/ios/HybridNativeGestureHost.swift`). Rechecked on the merged build: a 0.15 s flick on the bar stays on 8 / 15, and a swipe on the video still pages to 9 / 15.
+
 ## Verified as matching (one line each)
 
 - Typing indicator: another socket (ana, joined to the chat) emitting `typing` shows "Ana Lopez is typing..." above the composer and clears after the stop event (`ConversationScreen.tsx:796-805`). 06-typing.
