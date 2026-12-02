@@ -107,6 +107,9 @@ async function main() {
   );
 
   const httpServer = createServer(app);
+  httpServer.on("request", (req, res) => {
+    res.on("finish", () => console.log(`[req] ${req.method} ${req.originalUrl} ${res.statusCode}`));
+  });
   const io = new Server(httpServer, socketCorsOptions(isOriginAllowed));
   app.locals.io = io;
   configureSockets(io);
