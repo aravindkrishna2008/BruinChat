@@ -133,9 +133,16 @@ function JumpHighlight({ style }: { style: ViewStyleProp }) {
     const view = ref.current?.native;
     if (!view) return;
     view.opacity = 1;
-    const fade = view.animate(JUMP_FADE_MS / 1000, AnimationCurve.EaseInOut, () => { view.opacity = 0; });
-    fade.startAnimation(JUMP_HIGHLIGHT_MS / 1000);
-    return () => fade.stopAnimation(true);
+    // Not startAnimation(delay): UIKit applies the final opacity at once, hiding the band for the whole delay.
+    let fade: ReturnType<typeof view.animate> | undefined;
+    const hold = setTimeout(() => {
+      fade = view.animate(JUMP_FADE_MS / 1000, AnimationCurve.EaseInOut, () => { view.opacity = 0; });
+      fade.startAnimation();
+    }, JUMP_HIGHLIGHT_MS);
+    return () => {
+      clearTimeout(hold);
+      fade?.stopAnimation(true);
+    };
   }, []);
   return <View ref={ref} pointerEvents="none" style={style} />;
 }
@@ -355,7 +362,9 @@ export default function ConversationScreen({ chatId: id, threadId }: { chatId: s
   const [hasMore, setHasMore] = useState(false);
   // The search result to scroll to, once it's in the list.
   const [jumpTarget, setJumpTarget] = useState<string | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  // `jump` counts jumps, so jumping to the same message again restarts its highlight.
+  const [highlight, setHighlight] = useState<{ id: string; jump: number } | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const jumpRetriesRef = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -757,10 +766,14 @@ export default function ConversationScreen({ chatId: id, threadId }: { chatId: s
     setJumpTarget(null);
     jumpRetriesRef.current = 0;
     listRef.current.scrollToIndex({ index, viewPosition: 0.5 });
-    setHighlightedId(jumpTarget);
-    const clear = setTimeout(() => setHighlightedId(null), JUMP_HIGHLIGHT_MS + JUMP_FADE_MS);
-    return () => clearTimeout(clear);
+    setHighlight((previous) => ({ id: jumpTarget, jump: (previous?.jump ?? 0) + 1 }));
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlight(null), JUMP_HIGHLIGHT_MS + JUMP_FADE_MS);
   }, [jumpTarget, listItems]);
+
+  useEffect(() => () => {
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+  }, []);
 
   const typingLabel = useMemo(() => {
     const names = typingUserIds.map((userId) => (
@@ -983,8 +996,8 @@ export default function ConversationScreen({ chatId: id, threadId }: { chatId: s
         dimmed={!!msg.pending}
         onEnter={(height) => handleRowEnter(key, height)}
       >
-      {msg._id === highlightedId && (
-        <JumpHighlight style={[StyleSheet.absoluteFill, styles.jumpHighlight]} />
+      {msg._id === highlight?.id && (
+        <JumpHighlight key={highlight.jump} style={[StyleSheet.absoluteFill, styles.jumpHighlight]} />
       )}
       <SwipeToReply enabled={!msg.deletedAt && !msg.pending && !error} onReply={() => actions.current.startReply(msg)}>
       <MessageBubble
@@ -1002,7 +1015,7 @@ export default function ConversationScreen({ chatId: id, threadId }: { chatId: s
       </SwipeToReply>
       </MessageEntrance>
     );
-  }, [listItems, currentUserId, threadId, id, router, highlightedId, error, styles, handleRowEnter]);
+  }, [listItems, currentUserId, threadId, id, router, highlight, error, styles, handleRowEnter]);
   const listFooter = useMemo(
     () => (loadingMore ? <ActivityIndicator color={colors.mutedText} /> : null),
     [loadingMore, colors.mutedText]
@@ -1070,7 +1083,7 @@ export default function ConversationScreen({ chatId: id, threadId }: { chatId: s
           data={listItems}
           inverted
           keyExtractor={listKey}
-          extraData={highlightedId}
+          extraData={highlight}
           // Rows further up aren't measured yet, so get close and try again.
           onScrollToIndexFailed={({ index, averageItemLength }) => {
             if (jumpRetriesRef.current >= JUMP_SCROLL_RETRIES) return;
