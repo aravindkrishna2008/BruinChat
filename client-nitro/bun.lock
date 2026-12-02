@@ -5,6 +5,8 @@
     "": {
       "name": "bchat",
       "dependencies": {
+        "app-bchatnative": "workspace:*",
+        "nitro-mmkv": "0.2.1",
         "nitro-ui-cli": "0.2.1",
         "nitro-ui-core": "0.2.1",
         "nitro-ui-glass": "0.2.1",
@@ -17,6 +19,17 @@
         "typescript": "7.0.2",
       },
     },
+    "Modules/BChatNative": {
+      "name": "app-bchatnative",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "nitro-ui-renderer": "0.2.1",
+      },
+    },
+  },
+  "patchedDependencies": {
+    "nitro-ui-renderer@0.2.1": "patches/nitro-ui-renderer@0.2.1.patch",
   },
   "packages": {
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
@@ -175,6 +188,8 @@
 
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
+    "app-bchatnative": ["app-bchatnative@workspace:Modules/BChatNative"],
+
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
     "brace-expansion": ["brace-expansion@5.1.2", "", { "dependencies": { "balanced-match": "^4.0.2" } }, "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw=="],
@@ -276,6 +291,8 @@
     "nitro-hermes-darwin-arm64": ["nitro-hermes-darwin-arm64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43", "", { "os": "darwin", "cpu": "arm64" }, "sha512-W61JYGYOYOvqasvkB/Oci2Ndh2NEGUOjCzqC2hwJg+aIFMxB4Kcr1+o79yB4KUbMibRnn/B6Zpj8Jw3rdcc4qQ=="],
 
     "nitro-hermes-linux-x64": ["nitro-hermes-linux-x64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43", "", { "os": "linux", "cpu": "x64" }, "sha512-Vnmj+/6VJzETnntNAS7xtRPxezrY9izXxG6lj0f36i75bE+0vo7zj2EE4fhjHIZZryr/FsCtdEsYn27dEpDHRQ=="],
+
+    "nitro-mmkv": ["nitro-mmkv@0.2.1", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-fx0hSgVDkW2u7sMtBEOuHPqcP6Rfz4SVK1PZlKyww/8p7EE6qye2k0aoo+FRxIHYxs2Segal7zzz1R43vRWYyA=="],
 
     "nitro-networking": ["nitro-networking@0.2.1", "", { "dependencies": { "event-target-shim": "5.0.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "web-streams-polyfill": "4.2.0" } }, "sha512-Q8mxROEwzDSI62sRvxPmqpS0RcPHmfpYQUY6XgFE4k7MgcuLN7RcYCzdBBUb8yepul8IaBC2A7Q6Og12yPG8GA=="],
 

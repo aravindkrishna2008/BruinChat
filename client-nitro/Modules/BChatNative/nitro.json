@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "bchatnative"
+  ],
+  "apple": {
+    "moduleName": "BChatNative"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "bchatnative"
+    ],
+    "cxxLibName": "BChatNative"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

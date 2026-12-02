@@ -1,0 +1,1736 @@
+diff --git a/Sources/NitroUIRenderer/Components/HybridLabel.swift b/Sources/NitroUIRenderer/Components/HybridLabel.swift
+index 017556ae92a66ec03a7ccdfa97b0748b9d5c0559..665f179e1d3a94d165e3f2fbf8b86f3d7d425d64 100644
+--- a/Sources/NitroUIRenderer/Components/HybridLabel.swift
++++ b/Sources/NitroUIRenderer/Components/HybridLabel.swift
+@@ -77,6 +77,27 @@ final class HybridLabel: HybridLabelSpec {
+   }
+   var numberOfLines: Double = 0 { didSet { needsTextUpdate = true } }
+   var ellipsizeMode: EllipsizeMode = .tail { didSet { needsTextUpdate = true } }
++  var letterSpacing: Double? { didSet { needsTextUpdate = true } }
++  var textDecorationLine = "none" { didSet { needsTextUpdate = true } }
++  var spansJSON: String? {
++    didSet {
++      guard spansJSON != oldValue else { return }
++      needsTextUpdate = true
++      NLMarkDirty(layoutNode.ref)
++    }
++  }
++
++  private static func decorationAttributes(_ decoration: String) -> [NSAttributedString.Key: Any] {
++    var attributes: [NSAttributedString.Key: Any] = [:]
++    if decoration.contains("underline") { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
++    if decoration.contains("line-through") { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
++    return attributes
++  }
++
++  private static func color(_ value: Any?) -> UIColor? {
++    guard let number = value as? NSNumber, let rgba = UInt32(exactly: number.doubleValue) else { return nil }
++    return UIColor(rgba: rgba)
++  }
+ 
+   func afterUpdate() throws {
+     guard needsTextUpdate else { return }
+@@ -110,13 +131,45 @@ final class HybridLabel: HybridLabelSpec {
+       paragraph.minimumLineHeight = lineHeight
+       paragraph.maximumLineHeight = lineHeight
+     }
+-    let attributes: [NSAttributedString.Key: Any] = [
++    var attributes: [NSAttributedString.Key: Any] = [
+       .font: resolvedFont,
+       .foregroundColor: textColor,
+       .paragraphStyle: paragraph,
+     ]
+-    let content = text ?? ""
+-    let attributedText = NSAttributedString(string: content, attributes: attributes)
++    if let letterSpacing { attributes[.kern] = letterSpacing }
++    attributes.merge(Self.decorationAttributes(textDecorationLine)) { _, new in new }
++    let attributedText: NSAttributedString
++    if let spansJSON {
++      guard let data = spansJSON.data(using: .utf8),
++            let spans = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
++        throw RuntimeError("spansJSON must be a JSON array of span objects.")
++      }
++      let combined = NSMutableAttributedString()
++      for span in spans {
++        var spanAttributes = attributes
++        let spanSize = (span["fontSize"] as? NSNumber)?.doubleValue
++        let spanWeight = (span["fontWeight"] as? String).flatMap { FontWeight(fromString: $0) }
++        let size = spanSize ?? fontSize
++        if let spanFont = (span["font"] as? String) ?? (spanWeight == nil ? font : nil) {
++          spanAttributes[.font] = try AssetFonts.load(name: spanFont, size: size)
++        } else if spanSize != nil || spanWeight != nil {
++          let weight = (spanWeight ?? fontWeight).toUIFontWeight()
++          spanAttributes[.font] = UIFont.systemFont(ofSize: size, weight: weight)
++        }
++        if let spanColor = Self.color(span["color"]) { spanAttributes[.foregroundColor] = spanColor }
++        if let background = Self.color(span["backgroundColor"]) { spanAttributes[.backgroundColor] = background }
++        if let spacing = span["letterSpacing"] as? NSNumber { spanAttributes[.kern] = spacing.doubleValue }
++        if let decoration = span["textDecorationLine"] as? String {
++          spanAttributes.removeValue(forKey: .underlineStyle)
++          spanAttributes.removeValue(forKey: .strikethroughStyle)
++          spanAttributes.merge(Self.decorationAttributes(decoration)) { _, new in new }
++        }
++        combined.append(NSAttributedString(string: (span["text"] as? String) ?? "", attributes: spanAttributes))
++      }
++      attributedText = combined
++    } else {
++      attributedText = NSAttributedString(string: text ?? "", attributes: attributes)
++    }
+     view.font = resolvedFont
+     view.textColor = textColor
+     view.numberOfLines = lines
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+index edebe69e2cb526c9875b52378b84704e6a03b10b..fea79df4591c495926b4f20159efb0a88ae3732f 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+@@ -33,6 +33,174 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
+       return self?.shouldChangeText(in: range, replacement: replacement) ?? true
+     }
+     view.observeChanges { [weak self] in self?.didChange() }
++    view.onReturnKey = { [weak self] in self?.handleReturnKey() ?? false }
++    view.onFocusChange = { [weak self] focused in
++      guard let self else { return }
++      self.emitEvent(to: focused ? self.focusListeners : self.blurListeners)
++    }
++  }
++
++  // MARK: React Native TextInput props
++
++  var secureTextEntry = false {
++    didSet { let value = secureTextEntry
++      setTraits(field: { $0.isSecureTextEntry = value }, textView: { $0.isSecureTextEntry = value }) }
++  }
++
++  var keyboardType = "default" {
++    didSet {
++      let types: [String: UIKeyboardType] = [
++        "email-address": .emailAddress, "numeric": .numbersAndPunctuation, "phone-pad": .phonePad,
++        "number-pad": .numberPad, "decimal-pad": .decimalPad, "url": .URL,
++        "ascii-capable": .asciiCapable, "web-search": .webSearch,
++      ]
++      let type = types[keyboardType] ?? .default
++      setTraits(field: { $0.keyboardType = type }, textView: { $0.keyboardType = type })
++    }
++  }
++
++  var returnKeyType = "default" {
++    didSet {
++      let types: [String: UIReturnKeyType] = [
++        "done": .done, "go": .go, "next": .next, "search": .search, "send": .send,
++        "join": .join, "route": .route, "continue": .continue,
++      ]
++      let type = types[returnKeyType] ?? .default
++      setTraits(field: { $0.returnKeyType = type }, textView: { $0.returnKeyType = type })
++    }
++  }
++
++  var autoCapitalize = "sentences" {
++    didSet {
++      let types: [String: UITextAutocapitalizationType] = ["none": .none, "words": .words, "characters": .allCharacters]
++      let type = types[autoCapitalize] ?? .sentences
++      setTraits(field: { $0.autocapitalizationType = type }, textView: { $0.autocapitalizationType = type })
++    }
++  }
++
++  var autoCorrect: Bool? {
++    didSet {
++      let type: UITextAutocorrectionType = autoCorrect.map { $0 ? .yes : .no } ?? .default
++      setTraits(field: { $0.autocorrectionType = type }, textView: { $0.autocorrectionType = type })
++    }
++  }
++
++  var textContentType: String? {
++    didSet {
++      let type = textContentType.flatMap { $0.isEmpty || $0 == "none" ? nil : UITextContentType(rawValue: $0) }
++      setTraits(field: { $0.textContentType = type }, textView: { $0.textContentType = type })
++    }
++  }
++
++  var editable = true {
++    didSet {
++      if let field = view as? UITextField { field.isEnabled = editable }
++      if let textView = view as? UITextView { textView.isEditable = editable }
++    }
++  }
++
++  var clearButtonMode = "never" {
++    didSet {
++      guard let field = view as? UITextField else { return }
++      let modes: [String: UITextField.ViewMode] = ["always": .always, "while-editing": .whileEditing, "unless-editing": .unlessEditing]
++      field.clearButtonMode = modes[clearButtonMode] ?? .never
++    }
++  }
++
++  var textColor: Double? {
++    didSet {
++      let color = textColor.flatMap { UInt32(exactly: $0) }.map { UIColor(rgba: $0) } ?? .label
++      if let field = view as? UITextField { field.textColor = color }
++      if let textView = view as? UITextView { textView.textColor = color }
++    }
++  }
++
++  var placeholderTextColor: Double? {
++    didSet {
++      view.placeholderColor = placeholderTextColor.flatMap { UInt32(exactly: $0) }.map { UIColor(rgba: $0) }
++    }
++  }
++
++  var selectionColor: Double? {
++    didSet {
++      view.tintColor = selectionColor.flatMap { UInt32(exactly: $0) }.map { UIColor(rgba: $0) }
++    }
++  }
++
++  var fontSize: Double = 17 {
++    didSet { updateFont() }
++  }
++
++  var font: String? {
++    didSet { updateFont() }
++  }
++
++  var blurOnSubmit = true
++  private var submitListeners: [UUID: any Callback<(), Void>] = [:]
++  private var focusListeners: [UUID: any Callback<(), Void>] = [:]
++  private var blurListeners: [UUID: any Callback<(), Void>] = [:]
++
++  func addOnSubmitEditingListener(listener: any Callback<(), Void>) throws -> ListenerSubscription {
++    let id = UUID()
++    submitListeners[id] = listener
++    return ListenerSubscription(remove: .native { [weak self] in self?.submitListeners.removeValue(forKey: id) })
++  }
++
++  func addOnFocusListener(listener: any Callback<(), Void>) throws -> ListenerSubscription {
++    let id = UUID()
++    focusListeners[id] = listener
++    return ListenerSubscription(remove: .native { [weak self] in self?.focusListeners.removeValue(forKey: id) })
++  }
++
++  func addOnBlurListener(listener: any Callback<(), Void>) throws -> ListenerSubscription {
++    let id = UUID()
++    blurListeners[id] = listener
++    return ListenerSubscription(remove: .native { [weak self] in self?.blurListeners.removeValue(forKey: id) })
++  }
++
++  private func emitEvent(to listeners: [UUID: any Callback<(), Void>]) {
++    for listener in Array(listeners.values) {
++      do {
++        try listener.callSync()
++      } catch {
++        UIErrorHandler.report(error)
++      }
++    }
++  }
++
++  private func updateFont() {
++    let size = fontSize.isFinite && fontSize > 0 ? fontSize : 17
++    var resolved = UIFont.systemFont(ofSize: size)
++    if let font {
++      do {
++        resolved = try AssetFonts.load(name: font, size: size)
++      } catch {
++        UIErrorHandler.report(error)
++      }
++    }
++    view.font = resolved
++    if let textView = view as? UITextView {
++      textView.typingAttributes[.font] = resolved
++    }
++    invalidateLayout()
++  }
++
++  // UITextInputTraits members are optional protocol requirements, so set them on the concrete views.
++  private func setTraits(field: (UITextField) -> Void, textView: (UITextView) -> Void) {
++    if let input = view as? UITextField { field(input) }
++    if let input = view as? UITextView { textView(input) }
++    if view.isFirstResponder {
++      view.reloadInputViews()
++    }
++  }
++
++  private func handleReturnKey() -> Bool {
++    if multiline && blurOnSubmit == false { return false }
++    emitEvent(to: submitListeners)
++    if blurOnSubmit {
++      view.resignFirstResponder()
++    }
++    return true
+   }
+ 
+   var text: String {
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift b/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
+index b71f9da1fab742becc9363b053d78a4cc332ef4b..24097847b2adcb729a6bea30e16eeabd5f7a5ea0 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
+@@ -2,6 +2,12 @@ internal import UIKit
+ 
+ final class MultilineTextInputView: UITextView, NativeTextInput, UITextViewDelegate {
+   var onBeforeTextChange: ((NSRange, String) -> Bool)?
++  var onReturnKey: (() -> Bool)?
++  var onFocusChange: ((Bool) -> Void)?
++
++  var placeholderColor: UIColor? {
++    didSet { placeholderLabel.textColor = placeholderColor ?? .placeholderText }
++  }
+   private let placeholderLabel = UILabel()
+   private var onChange: (() -> Void)?
+ 
+@@ -28,7 +34,7 @@ final class MultilineTextInputView: UITextView, NativeTextInput, UITextViewDeleg
+     delegate = self
+     textContainer.lineFragmentPadding = 0
+     placeholderLabel.font = font
+-    placeholderLabel.textColor = .placeholderText
++    placeholderLabel.textColor = placeholderColor ?? .placeholderText
+     placeholderLabel.isUserInteractionEnabled = false
+     placeholderLabel.isAccessibilityElement = false
+     addSubview(placeholderLabel)
+@@ -65,9 +71,18 @@ final class MultilineTextInputView: UITextView, NativeTextInput, UITextViewDeleg
+   }
+ 
+   func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
++    if text == "\n", onReturnKey?() == true { return false }
+     return onBeforeTextChange?(range, text) ?? true
+   }
+ 
++  func textViewDidBeginEditing(_ textView: UITextView) {
++    onFocusChange?(true)
++  }
++
++  func textViewDidEndEditing(_ textView: UITextView) {
++    onFocusChange?(false)
++  }
++
+   func textViewDidChangeSelection(_ textView: UITextView) {
+     onChange?()
+   }
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift
+index 0dc19b43a40da09dffd7dc6904efa67c3af4f75e..9f66d5fc32fc30682846e0a8b4b69e4f8e4f961d 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift
+@@ -7,6 +7,10 @@ protocol NativeTextInput: UITextInput {
+   var font: UIFont? { get set }
+   var contentInsets: UIEdgeInsets { get set }
+   var onBeforeTextChange: ((NSRange, String) -> Bool)? { get set }
++  var placeholderColor: UIColor? { get set }
++  /// Returns true when the return key press was consumed as a submit.
++  var onReturnKey: (() -> Bool)? { get set }
++  var onFocusChange: ((Bool) -> Void)? { get set }
+ 
+   func observeChanges(_ listener: @escaping () -> Void)
+   func updatePlaceholder()
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift b/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift
+index fd36617c9fa4bdc6e3f8da75e3ac8ac0936f8957..c222f5f321effafd036e72da2a0f542e4a750f37 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift
+@@ -3,8 +3,29 @@ internal import UIKit
+ final class SingleLineTextInputView: UITextField, NativeTextInput, UITextFieldDelegate {
+   var contentInsets: UIEdgeInsets = .zero
+   var onBeforeTextChange: ((NSRange, String) -> Bool)?
++  var onReturnKey: (() -> Bool)?
++  var onFocusChange: ((Bool) -> Void)?
+   private var onChange: (() -> Void)?
+ 
++  var placeholderColor: UIColor? {
++    didSet { applyPlaceholderStyle() }
++  }
++
++  override var placeholder: String? {
++    didSet { applyPlaceholderStyle() }
++  }
++
++  override var font: UIFont? {
++    didSet { applyPlaceholderStyle() }
++  }
++
++  private func applyPlaceholderStyle() {
++    guard let placeholderColor, let text = placeholder else { return }
++    var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: placeholderColor]
++    if let font { attributes[.font] = font }
++    attributedPlaceholder = NSAttributedString(string: text, attributes: attributes)
++  }
++
+   var inputText: String {
+     get { return text ?? "" }
+     set { text = newValue }
+@@ -15,6 +36,13 @@ final class SingleLineTextInputView: UITextField, NativeTextInput, UITextFieldDe
+     delegate = self
+     let action = UIAction { [weak self] _ in self?.onChange?() }
+     addAction(action, for: .editingChanged)
++    addAction(UIAction { [weak self] _ in self?.onFocusChange?(true) }, for: .editingDidBegin)
++    addAction(UIAction { [weak self] _ in self?.onFocusChange?(false) }, for: .editingDidEnd)
++  }
++
++  func textFieldShouldReturn(_ textField: UITextField) -> Bool {
++    _ = onReturnKey?()
++    return false
+   }
+ 
+   func updatePlaceholder() {}
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
+index 2181987c7366a0d9e158eaee701b8e7018860920..8011c28b26317eec4a1127cd58965e934a886808 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
+@@ -85,6 +85,11 @@ private constructor(private val label: ParagraphTextView, override val nativeSta
+       nativeState.layoutNode.markDirty()
+     }
+ 
++  // Android stores these without applying them (Android is out of scope for BChat).
++  override var letterSpacing: Double? = null
++  override var textDecorationLine: String = "none"
++  override var spansJSON: String? = null
++
+   override var ellipsizeMode: EllipsizeMode = EllipsizeMode.TAIL
+     set(value) {
+       field = value
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..f9b058ee7a7360e865deea9286b651c52b08cb52 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -58,6 +58,28 @@ private constructor(
+   override val markedTextRange: TextRange?
+     get() = editor.markedRange
+ 
++  // iOS-only React Native traits: Android stores them without applying (Android is out of scope for BChat).
++  override var secureTextEntry: Boolean = false
++  override var keyboardType: String = "default"
++  override var returnKeyType: String = "default"
++  override var autoCapitalize: String = "sentences"
++  override var autoCorrect: Boolean? = null
++  override var textContentType: String? = null
++  override var editable: Boolean = true
++  override var clearButtonMode: String = "never"
++  override var textColor: Double? = null
++  override var placeholderTextColor: Double? = null
++  override var selectionColor: Double? = null
++  override var fontSize: Double = 17.0
++  override var font: String? = null
++  override var blurOnSubmit: Boolean = true
++  override fun addOnSubmitEditingListener(listener: Callback<() -> Unit>): ListenerSubscription =
++    ListenerSubscription(remove = Callback {})
++  override fun addOnFocusListener(listener: Callback<() -> Unit>): ListenerSubscription =
++    ListenerSubscription(remove = Callback {})
++  override fun addOnBlurListener(listener: Callback<() -> Unit>): ListenerSubscription =
++    ListenerSubscription(remove = Callback {})
++
+   override var placeholder: String?
+     get() = editor.hint?.toString()
+     set(value) {
+diff --git a/nitrogen/generated/android/c++/JHybridLabelSpec.cpp b/nitrogen/generated/android/c++/JHybridLabelSpec.cpp
+index bae29753c7450eb1a08ca56266689254dff7f04c..6872ba6ad741dfdcf1f3e092ccf0de30cf6bc87e 100644
+--- a/nitrogen/generated/android/c++/JHybridLabelSpec.cpp
++++ b/nitrogen/generated/android/c++/JHybridLabelSpec.cpp
+@@ -39,6 +39,9 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("textAlign", &JHybridLabelSpec::getTextAlign, &JHybridLabelSpec::setTextAlign);
+       clazz.registerHybridProperty("numberOfLines", &JHybridLabelSpec::getNumberOfLines, &JHybridLabelSpec::setNumberOfLines);
+       clazz.registerHybridProperty("ellipsizeMode", &JHybridLabelSpec::getEllipsizeMode, &JHybridLabelSpec::setEllipsizeMode);
++      clazz.registerHybridProperty("letterSpacing", &JHybridLabelSpec::getLetterSpacing, &JHybridLabelSpec::setLetterSpacing);
++      clazz.registerHybridProperty("textDecorationLine", &JHybridLabelSpec::getTextDecorationLine, &JHybridLabelSpec::setTextDecorationLine);
++      clazz.registerHybridProperty("spansJSON", &JHybridLabelSpec::getSpansJSON, &JHybridLabelSpec::setSpansJSON);
+       clazz.registerHybridConstructor(&JHybridLabelSpec::constructor);
+     });
+     return hybridClass;
+@@ -159,6 +162,33 @@ namespace margelo::nitro::renderer {
+     static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JEllipsizeMode> /* ellipsizeMode */)>("setEllipsizeMode");
+     __method(_javaPart, CxxPart::getClass(), ellipsizeMode);
+   }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridLabelSpec::getLetterSpacing() {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getLetterSpacing");
++    auto __result = __method(_javaPart, CxxPart::getClass());
++    return __result;
++  }
++  void JHybridLabelSpec::setLetterSpacing(const jni::local_ref<JOptional<jni::JDouble>>& letterSpacing) {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* letterSpacing */)>("setLetterSpacing");
++    __method(_javaPart, CxxPart::getClass(), letterSpacing);
++  }
++  jni::local_ref<jni::JString> JHybridLabelSpec::getTextDecorationLine() {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<jni::JString>()>("getTextDecorationLine");
++    auto __result = __method(_javaPart, CxxPart::getClass());
++    return __result;
++  }
++  void JHybridLabelSpec::setTextDecorationLine(const jni::local_ref<jni::JString>& textDecorationLine) {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<jni::JString> /* textDecorationLine */)>("setTextDecorationLine");
++    __method(_javaPart, CxxPart::getClass(), textDecorationLine);
++  }
++  jni::local_ref<JOptional<jni::JString>> JHybridLabelSpec::getSpansJSON() {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<jni::local_ref<JOptional<jni::JString>>()>("getSpansJSON");
++    auto __result = __method(_javaPart, CxxPart::getClass());
++    return __result;
++  }
++  void JHybridLabelSpec::setSpansJSON(const jni::local_ref<JOptional<jni::JString>>& spansJSON) {
++    static const auto __method = CxxPart::getClass()->getNonvirtualMethod<void(jni::alias_ref<JOptional<jni::JString>> /* spansJSON */)>("setSpansJSON");
++    __method(_javaPart, CxxPart::getClass(), spansJSON);
++  }
+ 
+   // Methods
+ 
+diff --git a/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp b/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp
+index 7e084aeef896a27e21fcb5b19d784aeba8581f6c..6124c55570ab88ebf69ff937d59ff709481d6e49 100644
+--- a/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp
++++ b/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp
+@@ -35,6 +35,20 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("markedTextRange", &JHybridTextInputSpec::getMarkedTextRange);
+       clazz.registerHybridProperty("placeholder", &JHybridTextInputSpec::getPlaceholder, &JHybridTextInputSpec::setPlaceholder);
+       clazz.registerHybridProperty("isFocused", &JHybridTextInputSpec::getIsFocused);
++      clazz.registerHybridProperty("secureTextEntry", &JHybridTextInputSpec::getSecureTextEntry, &JHybridTextInputSpec::setSecureTextEntry);
++      clazz.registerHybridProperty("keyboardType", &JHybridTextInputSpec::getKeyboardType, &JHybridTextInputSpec::setKeyboardType);
++      clazz.registerHybridProperty("returnKeyType", &JHybridTextInputSpec::getReturnKeyType, &JHybridTextInputSpec::setReturnKeyType);
++      clazz.registerHybridProperty("autoCapitalize", &JHybridTextInputSpec::getAutoCapitalize, &JHybridTextInputSpec::setAutoCapitalize);
++      clazz.registerHybridProperty("autoCorrect", &JHybridTextInputSpec::getAutoCorrect, &JHybridTextInputSpec::setAutoCorrect);
++      clazz.registerHybridProperty("textContentType", &JHybridTextInputSpec::getTextContentType, &JHybridTextInputSpec::setTextContentType);
++      clazz.registerHybridProperty("editable", &JHybridTextInputSpec::getEditable, &JHybridTextInputSpec::setEditable);
++      clazz.registerHybridProperty("clearButtonMode", &JHybridTextInputSpec::getClearButtonMode, &JHybridTextInputSpec::setClearButtonMode);
++      clazz.registerHybridProperty("textColor", &JHybridTextInputSpec::getTextColor, &JHybridTextInputSpec::setTextColor);
++      clazz.registerHybridProperty("placeholderTextColor", &JHybridTextInputSpec::getPlaceholderTextColor, &JHybridTextInputSpec::setPlaceholderTextColor);
++      clazz.registerHybridProperty("selectionColor", &JHybridTextInputSpec::getSelectionColor, &JHybridTextInputSpec::setSelectionColor);
++      clazz.registerHybridProperty("fontSize", &JHybridTextInputSpec::getFontSize, &JHybridTextInputSpec::setFontSize);
++      clazz.registerHybridProperty("font", &JHybridTextInputSpec::getFont, &JHybridTextInputSpec::setFont);
++      clazz.registerHybridProperty("blurOnSubmit", &JHybridTextInputSpec::getBlurOnSubmit, &JHybridTextInputSpec::setBlurOnSubmit);
+       clazz.registerHybridMethod("setText", &JHybridTextInputSpec::setText);
+       clazz.registerHybridMethod("setOnBeforeTextChange", &JHybridTextInputSpec::setOnBeforeTextChange);
+       clazz.registerHybridMethod("focus", &JHybridTextInputSpec::focus);
+@@ -42,6 +56,9 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridMethod("addOnTextChangedListener", &JHybridTextInputSpec::addOnTextChangedListener);
+       clazz.registerHybridMethod("addOnSelectionChangedListener", &JHybridTextInputSpec::addOnSelectionChangedListener);
+       clazz.registerHybridMethod("addOnLayoutInvalidatedListener", &JHybridTextInputSpec::addOnLayoutInvalidatedListener);
++      clazz.registerHybridMethod("addOnSubmitEditingListener", &JHybridTextInputSpec::addOnSubmitEditingListener);
++      clazz.registerHybridMethod("addOnFocusListener", &JHybridTextInputSpec::addOnFocusListener);
++      clazz.registerHybridMethod("addOnBlurListener", &JHybridTextInputSpec::addOnBlurListener);
+     });
+     return hybridClass;
+   }
+@@ -112,6 +129,132 @@ namespace margelo::nitro::renderer {
+     auto __result = __method(_javaPart);
+     return __result;
+   }
++  jboolean JHybridTextInputSpec::getSecureTextEntry() {
++    static const auto __method = CxxPart::getClass()->getMethod<jboolean()>("getSecureTextEntry");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setSecureTextEntry(jboolean secureTextEntry) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jboolean /* secureTextEntry */)>("setSecureTextEntry");
++    __method(_javaPart, secureTextEntry);
++  }
++  jni::local_ref<jni::JString> JHybridTextInputSpec::getKeyboardType() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<jni::JString>()>("getKeyboardType");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setKeyboardType(const jni::local_ref<jni::JString>& keyboardType) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<jni::JString> /* keyboardType */)>("setKeyboardType");
++    __method(_javaPart, keyboardType);
++  }
++  jni::local_ref<jni::JString> JHybridTextInputSpec::getReturnKeyType() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<jni::JString>()>("getReturnKeyType");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setReturnKeyType(const jni::local_ref<jni::JString>& returnKeyType) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<jni::JString> /* returnKeyType */)>("setReturnKeyType");
++    __method(_javaPart, returnKeyType);
++  }
++  jni::local_ref<jni::JString> JHybridTextInputSpec::getAutoCapitalize() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<jni::JString>()>("getAutoCapitalize");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setAutoCapitalize(const jni::local_ref<jni::JString>& autoCapitalize) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<jni::JString> /* autoCapitalize */)>("setAutoCapitalize");
++    __method(_javaPart, autoCapitalize);
++  }
++  jni::local_ref<JOptional<jni::JBoolean>> JHybridTextInputSpec::getAutoCorrect() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JBoolean>>()>("getAutoCorrect");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setAutoCorrect(const jni::local_ref<JOptional<jni::JBoolean>>& autoCorrect) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JBoolean>> /* autoCorrect */)>("setAutoCorrect");
++    __method(_javaPart, autoCorrect);
++  }
++  jni::local_ref<JOptional<jni::JString>> JHybridTextInputSpec::getTextContentType() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JString>>()>("getTextContentType");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setTextContentType(const jni::local_ref<JOptional<jni::JString>>& textContentType) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JString>> /* textContentType */)>("setTextContentType");
++    __method(_javaPart, textContentType);
++  }
++  jboolean JHybridTextInputSpec::getEditable() {
++    static const auto __method = CxxPart::getClass()->getMethod<jboolean()>("getEditable");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setEditable(jboolean editable) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jboolean /* editable */)>("setEditable");
++    __method(_javaPart, editable);
++  }
++  jni::local_ref<jni::JString> JHybridTextInputSpec::getClearButtonMode() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<jni::JString>()>("getClearButtonMode");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setClearButtonMode(const jni::local_ref<jni::JString>& clearButtonMode) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<jni::JString> /* clearButtonMode */)>("setClearButtonMode");
++    __method(_javaPart, clearButtonMode);
++  }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridTextInputSpec::getTextColor() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getTextColor");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setTextColor(const jni::local_ref<JOptional<jni::JDouble>>& textColor) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* textColor */)>("setTextColor");
++    __method(_javaPart, textColor);
++  }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridTextInputSpec::getPlaceholderTextColor() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getPlaceholderTextColor");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setPlaceholderTextColor(const jni::local_ref<JOptional<jni::JDouble>>& placeholderTextColor) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* placeholderTextColor */)>("setPlaceholderTextColor");
++    __method(_javaPart, placeholderTextColor);
++  }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridTextInputSpec::getSelectionColor() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getSelectionColor");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setSelectionColor(const jni::local_ref<JOptional<jni::JDouble>>& selectionColor) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* selectionColor */)>("setSelectionColor");
++    __method(_javaPart, selectionColor);
++  }
++  jdouble JHybridTextInputSpec::getFontSize() {
++    static const auto __method = CxxPart::getClass()->getMethod<jdouble()>("getFontSize");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setFontSize(jdouble fontSize) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jdouble /* fontSize */)>("setFontSize");
++    __method(_javaPart, fontSize);
++  }
++  jni::local_ref<JOptional<jni::JString>> JHybridTextInputSpec::getFont() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JString>>()>("getFont");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setFont(const jni::local_ref<JOptional<jni::JString>>& font) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JString>> /* font */)>("setFont");
++    __method(_javaPart, font);
++  }
++  jboolean JHybridTextInputSpec::getBlurOnSubmit() {
++    static const auto __method = CxxPart::getClass()->getMethod<jboolean()>("getBlurOnSubmit");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setBlurOnSubmit(jboolean blurOnSubmit) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jboolean /* blurOnSubmit */)>("setBlurOnSubmit");
++    __method(_javaPart, blurOnSubmit);
++  }
+ 
+   // Methods
+   void JHybridTextInputSpec::setText(const jni::local_ref<jni::JString>& text) {
+@@ -147,5 +290,20 @@ namespace margelo::nitro::renderer {
+     auto __result = __method(_javaPart, listener);
+     return __result;
+   }
++  jni::local_ref<JListenerSubscription> JHybridTextInputSpec::addOnSubmitEditingListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener) {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>> /* listener */)>("addOnSubmitEditingListener");
++    auto __result = __method(_javaPart, listener);
++    return __result;
++  }
++  jni::local_ref<JListenerSubscription> JHybridTextInputSpec::addOnFocusListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener) {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>> /* listener */)>("addOnFocusListener");
++    auto __result = __method(_javaPart, listener);
++    return __result;
++  }
++  jni::local_ref<JListenerSubscription> JHybridTextInputSpec::addOnBlurListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener) {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JListenerSubscription>(jni::alias_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>> /* listener */)>("addOnBlurListener");
++    auto __result = __method(_javaPart, listener);
++    return __result;
++  }
+ 
+ } // namespace margelo::nitro::renderer
+diff --git a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridLabelSpec.hpp b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridLabelSpec.hpp
+index ef1abacda168b481788b8c92f7804fe3e54a5ae4..ec62e611fd6f6a5a184138cff0ba392b1ddf70d0 100644
+--- a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridLabelSpec.hpp
++++ b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridLabelSpec.hpp
+@@ -90,6 +90,12 @@ namespace margelo::nitro::renderer {
+     void setNumberOfLines(jdouble numberOfLines);
+     jni::local_ref<JEllipsizeMode> getEllipsizeMode();
+     void setEllipsizeMode(const jni::local_ref<JEllipsizeMode>& ellipsizeMode);
++    jni::local_ref<JOptional<jni::JDouble>> getLetterSpacing();
++    void setLetterSpacing(const jni::local_ref<JOptional<jni::JDouble>>& letterSpacing);
++    jni::local_ref<jni::JString> getTextDecorationLine();
++    void setTextDecorationLine(const jni::local_ref<jni::JString>& textDecorationLine);
++    jni::local_ref<JOptional<jni::JString>> getSpansJSON();
++    void setSpansJSON(const jni::local_ref<JOptional<jni::JString>>& spansJSON);
+ 
+   public:
+     // Methods
+diff --git a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp
+index 7e893f6faf7fda0ea6e1111d6ec00a85e6ce62df..ca3628857c45b12732537562f823bca70cf5841f 100644
+--- a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp
++++ b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp
+@@ -75,6 +75,34 @@ namespace margelo::nitro::renderer {
+     jni::local_ref<JOptional<jni::JString>> getPlaceholder();
+     void setPlaceholder(const jni::local_ref<JOptional<jni::JString>>& placeholder);
+     jboolean getIsFocused();
++    jboolean getSecureTextEntry();
++    void setSecureTextEntry(jboolean secureTextEntry);
++    jni::local_ref<jni::JString> getKeyboardType();
++    void setKeyboardType(const jni::local_ref<jni::JString>& keyboardType);
++    jni::local_ref<jni::JString> getReturnKeyType();
++    void setReturnKeyType(const jni::local_ref<jni::JString>& returnKeyType);
++    jni::local_ref<jni::JString> getAutoCapitalize();
++    void setAutoCapitalize(const jni::local_ref<jni::JString>& autoCapitalize);
++    jni::local_ref<JOptional<jni::JBoolean>> getAutoCorrect();
++    void setAutoCorrect(const jni::local_ref<JOptional<jni::JBoolean>>& autoCorrect);
++    jni::local_ref<JOptional<jni::JString>> getTextContentType();
++    void setTextContentType(const jni::local_ref<JOptional<jni::JString>>& textContentType);
++    jboolean getEditable();
++    void setEditable(jboolean editable);
++    jni::local_ref<jni::JString> getClearButtonMode();
++    void setClearButtonMode(const jni::local_ref<jni::JString>& clearButtonMode);
++    jni::local_ref<JOptional<jni::JDouble>> getTextColor();
++    void setTextColor(const jni::local_ref<JOptional<jni::JDouble>>& textColor);
++    jni::local_ref<JOptional<jni::JDouble>> getPlaceholderTextColor();
++    void setPlaceholderTextColor(const jni::local_ref<JOptional<jni::JDouble>>& placeholderTextColor);
++    jni::local_ref<JOptional<jni::JDouble>> getSelectionColor();
++    void setSelectionColor(const jni::local_ref<JOptional<jni::JDouble>>& selectionColor);
++    jdouble getFontSize();
++    void setFontSize(jdouble fontSize);
++    jni::local_ref<JOptional<jni::JString>> getFont();
++    void setFont(const jni::local_ref<JOptional<jni::JString>>& font);
++    jboolean getBlurOnSubmit();
++    void setBlurOnSubmit(jboolean blurOnSubmit);
+ 
+   public:
+     // Methods
+@@ -85,6 +113,9 @@ namespace margelo::nitro::renderer {
+     jni::local_ref<JListenerSubscription> addOnTextChangedListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void_TextInputChange::JavaPart>>& listener);
+     jni::local_ref<JListenerSubscription> addOnSelectionChangedListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void_TextInputChange::JavaPart>>& listener);
+     jni::local_ref<JListenerSubscription> addOnLayoutInvalidatedListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener);
++    jni::local_ref<JListenerSubscription> addOnSubmitEditingListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener);
++    jni::local_ref<JListenerSubscription> addOnFocusListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener);
++    jni::local_ref<JListenerSubscription> addOnBlurListener(const jni::local_ref<JCallback<margelo::nitro::renderer::JCallback_void::JavaPart>>& listener);
+ 
+   public:
+     // Constructor and static members
+diff --git a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridLabelSpec.kt b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridLabelSpec.kt
+index d8b97c9e5c2f7a0fc216a161d8635c7b3a715af8..7e06777f3d9cd64abc0878b5dfee08cfbe218603 100644
+--- a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridLabelSpec.kt
++++ b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridLabelSpec.kt
+@@ -81,6 +81,24 @@ abstract class HybridLabelSpec: HybridViewSpec() {
+   @set:Keep
+   abstract var ellipsizeMode: EllipsizeMode
+ 
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var letterSpacing: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var textDecorationLine: String
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var spansJSON: String?
++
+   // Methods
+ 
+ 
+diff --git a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt
+index 5a566ca0c4102987a1bb235c965637a6d89f499b..6b7f4d79cf15db3a4212d1b007517d0088ed9b7b 100644
+--- a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt
++++ b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt
+@@ -53,6 +53,90 @@ abstract class HybridTextInputSpec: HybridViewSpec() {
+   @get:Keep
+   abstract val isFocused: Boolean
+ 
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var secureTextEntry: Boolean
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var keyboardType: String
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var returnKeyType: String
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var autoCapitalize: String
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var autoCorrect: Boolean?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var textContentType: String?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var editable: Boolean
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var clearButtonMode: String
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var textColor: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var placeholderTextColor: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var selectionColor: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var fontSize: Double
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var font: String?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var blurOnSubmit: Boolean
++
+   // Methods
+   @DoNotStrip
+   @Keep
+@@ -82,6 +166,18 @@ abstract class HybridTextInputSpec: HybridViewSpec() {
+   @Keep
+   abstract fun addOnLayoutInvalidatedListener(listener: Callback<() -> Unit>): ListenerSubscription
+ 
++  @DoNotStrip
++  @Keep
++  abstract fun addOnSubmitEditingListener(listener: Callback<() -> Unit>): ListenerSubscription
++
++  @DoNotStrip
++  @Keep
++  abstract fun addOnFocusListener(listener: Callback<() -> Unit>): ListenerSubscription
++
++  @DoNotStrip
++  @Keep
++  abstract fun addOnBlurListener(listener: Callback<() -> Unit>): ListenerSubscription
++
+   // Default implementation of `HybridObject.toString()`
+   override fun toString(): String {
+     return "[HybridObject TextInput]"
+diff --git a/nitrogen/generated/apple/c++/HybridLabelSpecSwift.cpp b/nitrogen/generated/apple/c++/HybridLabelSpecSwift.cpp
+index 443b78afeefe94a53e91a8078f0032485c9f09a9..668fa04ccea0cc809d1ce26b8a7d8cdfa939645e 100644
+--- a/nitrogen/generated/apple/c++/HybridLabelSpecSwift.cpp
++++ b/nitrogen/generated/apple/c++/HybridLabelSpecSwift.cpp
+@@ -90,6 +90,30 @@ namespace margelo::nitro::renderer {
+     return _swiftPart.setEllipsizeMode(ellipsizeMode);
+   }
+ 
++  swift::Optional<double> HybridLabelSpecSwift::getLetterSpacing() {
++    return _swiftPart.getLetterSpacing();
++  }
++
++  void HybridLabelSpecSwift::setLetterSpacing(const swift::Optional<double>& letterSpacing) {
++    return _swiftPart.setLetterSpacing(letterSpacing);
++  }
++
++  swift::String HybridLabelSpecSwift::getTextDecorationLine() {
++    return _swiftPart.getTextDecorationLine();
++  }
++
++  void HybridLabelSpecSwift::setTextDecorationLine(const swift::String& textDecorationLine) {
++    return _swiftPart.setTextDecorationLine(textDecorationLine);
++  }
++
++  swift::Optional<swift::String> HybridLabelSpecSwift::getSpansJSON() {
++    return _swiftPart.getSpansJSON();
++  }
++
++  void HybridLabelSpecSwift::setSpansJSON(const swift::Optional<swift::String>& spansJSON) {
++    return _swiftPart.setSpansJSON(spansJSON);
++  }
++
+   // Methods
+ 
+   // Constructor
+@@ -113,6 +137,9 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("textAlign", &HybridLabelSpecSwift::getTextAlign, &HybridLabelSpecSwift::setTextAlign);
+       clazz.registerHybridProperty("numberOfLines", &HybridLabelSpecSwift::getNumberOfLines, &HybridLabelSpecSwift::setNumberOfLines);
+       clazz.registerHybridProperty("ellipsizeMode", &HybridLabelSpecSwift::getEllipsizeMode, &HybridLabelSpecSwift::setEllipsizeMode);
++      clazz.registerHybridProperty("letterSpacing", &HybridLabelSpecSwift::getLetterSpacing, &HybridLabelSpecSwift::setLetterSpacing);
++      clazz.registerHybridProperty("textDecorationLine", &HybridLabelSpecSwift::getTextDecorationLine, &HybridLabelSpecSwift::setTextDecorationLine);
++      clazz.registerHybridProperty("spansJSON", &HybridLabelSpecSwift::getSpansJSON, &HybridLabelSpecSwift::setSpansJSON);
+       clazz.registerHybridConstructor(&HybridLabelSpecSwift::constructor);
+     });
+     return hybridClass;
+diff --git a/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp b/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp
+index 5c8f57255d5afa82c11588c7691a86f55368720c..77eb032a70186aaab236bafc97bb5861134834f6 100644
+--- a/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp
++++ b/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp
+@@ -46,6 +46,118 @@ namespace margelo::nitro::renderer {
+     return _swiftPart.getIsFocused();
+   }
+ 
++  bool HybridTextInputSpecSwift::getSecureTextEntry() {
++    return _swiftPart.getSecureTextEntry();
++  }
++
++  void HybridTextInputSpecSwift::setSecureTextEntry(bool secureTextEntry) {
++    return _swiftPart.setSecureTextEntry(secureTextEntry);
++  }
++
++  swift::String HybridTextInputSpecSwift::getKeyboardType() {
++    return _swiftPart.getKeyboardType();
++  }
++
++  void HybridTextInputSpecSwift::setKeyboardType(const swift::String& keyboardType) {
++    return _swiftPart.setKeyboardType(keyboardType);
++  }
++
++  swift::String HybridTextInputSpecSwift::getReturnKeyType() {
++    return _swiftPart.getReturnKeyType();
++  }
++
++  void HybridTextInputSpecSwift::setReturnKeyType(const swift::String& returnKeyType) {
++    return _swiftPart.setReturnKeyType(returnKeyType);
++  }
++
++  swift::String HybridTextInputSpecSwift::getAutoCapitalize() {
++    return _swiftPart.getAutoCapitalize();
++  }
++
++  void HybridTextInputSpecSwift::setAutoCapitalize(const swift::String& autoCapitalize) {
++    return _swiftPart.setAutoCapitalize(autoCapitalize);
++  }
++
++  swift::Optional<bool> HybridTextInputSpecSwift::getAutoCorrect() {
++    return _swiftPart.getAutoCorrect();
++  }
++
++  void HybridTextInputSpecSwift::setAutoCorrect(const swift::Optional<bool>& autoCorrect) {
++    return _swiftPart.setAutoCorrect(autoCorrect);
++  }
++
++  swift::Optional<swift::String> HybridTextInputSpecSwift::getTextContentType() {
++    return _swiftPart.getTextContentType();
++  }
++
++  void HybridTextInputSpecSwift::setTextContentType(const swift::Optional<swift::String>& textContentType) {
++    return _swiftPart.setTextContentType(textContentType);
++  }
++
++  bool HybridTextInputSpecSwift::getEditable() {
++    return _swiftPart.getEditable();
++  }
++
++  void HybridTextInputSpecSwift::setEditable(bool editable) {
++    return _swiftPart.setEditable(editable);
++  }
++
++  swift::String HybridTextInputSpecSwift::getClearButtonMode() {
++    return _swiftPart.getClearButtonMode();
++  }
++
++  void HybridTextInputSpecSwift::setClearButtonMode(const swift::String& clearButtonMode) {
++    return _swiftPart.setClearButtonMode(clearButtonMode);
++  }
++
++  swift::Optional<double> HybridTextInputSpecSwift::getTextColor() {
++    return _swiftPart.getTextColor();
++  }
++
++  void HybridTextInputSpecSwift::setTextColor(const swift::Optional<double>& textColor) {
++    return _swiftPart.setTextColor(textColor);
++  }
++
++  swift::Optional<double> HybridTextInputSpecSwift::getPlaceholderTextColor() {
++    return _swiftPart.getPlaceholderTextColor();
++  }
++
++  void HybridTextInputSpecSwift::setPlaceholderTextColor(const swift::Optional<double>& placeholderTextColor) {
++    return _swiftPart.setPlaceholderTextColor(placeholderTextColor);
++  }
++
++  swift::Optional<double> HybridTextInputSpecSwift::getSelectionColor() {
++    return _swiftPart.getSelectionColor();
++  }
++
++  void HybridTextInputSpecSwift::setSelectionColor(const swift::Optional<double>& selectionColor) {
++    return _swiftPart.setSelectionColor(selectionColor);
++  }
++
++  double HybridTextInputSpecSwift::getFontSize() {
++    return _swiftPart.getFontSize();
++  }
++
++  void HybridTextInputSpecSwift::setFontSize(double fontSize) {
++    return _swiftPart.setFontSize(fontSize);
++  }
++
++  swift::Optional<swift::String> HybridTextInputSpecSwift::getFont() {
++    return _swiftPart.getFont();
++  }
++
++  void HybridTextInputSpecSwift::setFont(const swift::Optional<swift::String>& font) {
++    return _swiftPart.setFont(font);
++  }
++
++  bool HybridTextInputSpecSwift::getBlurOnSubmit() {
++    return _swiftPart.getBlurOnSubmit();
++  }
++
++  void HybridTextInputSpecSwift::setBlurOnSubmit(bool blurOnSubmit) {
++    return _swiftPart.setBlurOnSubmit(blurOnSubmit);
++  }
++
+   // Methods
+ 
+   void HybridTextInputSpecSwift::setText(const swift::String& text) {
+@@ -114,6 +226,42 @@ namespace margelo::nitro::renderer {
+     return std::move(__result.value());
+   }
+ 
++  ::NitroUIRenderer::ListenerSubscription HybridTextInputSpecSwift::addOnSubmitEditingListener(const Callback<void()>& listener) {
++    auto __result = ([&](const void* listener) {
++      return receiveSwiftResult<::NitroUIRenderer::ListenerSubscription>([&](const void* __onResult) {
++        return _swiftPart.addOnSubmitEditingListener(listener, __onResult);
++      });
++    })(std::addressof(listener));
++    if (__result.hasError()) [[unlikely]] {
++      std::rethrow_exception(__result.error());
++    }
++    return std::move(__result.value());
++  }
++
++  ::NitroUIRenderer::ListenerSubscription HybridTextInputSpecSwift::addOnFocusListener(const Callback<void()>& listener) {
++    auto __result = ([&](const void* listener) {
++      return receiveSwiftResult<::NitroUIRenderer::ListenerSubscription>([&](const void* __onResult) {
++        return _swiftPart.addOnFocusListener(listener, __onResult);
++      });
++    })(std::addressof(listener));
++    if (__result.hasError()) [[unlikely]] {
++      std::rethrow_exception(__result.error());
++    }
++    return std::move(__result.value());
++  }
++
++  ::NitroUIRenderer::ListenerSubscription HybridTextInputSpecSwift::addOnBlurListener(const Callback<void()>& listener) {
++    auto __result = ([&](const void* listener) {
++      return receiveSwiftResult<::NitroUIRenderer::ListenerSubscription>([&](const void* __onResult) {
++        return _swiftPart.addOnBlurListener(listener, __onResult);
++      });
++    })(std::addressof(listener));
++    if (__result.hasError()) [[unlikely]] {
++      std::rethrow_exception(__result.error());
++    }
++    return std::move(__result.value());
++  }
++
+   const std::shared_ptr<const HybridClass>& HybridTextInputSpecSwift::Class::get() {
+     static const auto hybridClass = HybridClass::create<Class>([](HybridClass& clazz) {
+       clazz.registerHybridProperty("multiline", &HybridTextInputSpecSwift::getMultiline);
+@@ -122,6 +270,20 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("markedTextRange", &HybridTextInputSpecSwift::getMarkedTextRange);
+       clazz.registerHybridProperty("placeholder", &HybridTextInputSpecSwift::getPlaceholder, &HybridTextInputSpecSwift::setPlaceholder);
+       clazz.registerHybridProperty("isFocused", &HybridTextInputSpecSwift::getIsFocused);
++      clazz.registerHybridProperty("secureTextEntry", &HybridTextInputSpecSwift::getSecureTextEntry, &HybridTextInputSpecSwift::setSecureTextEntry);
++      clazz.registerHybridProperty("keyboardType", &HybridTextInputSpecSwift::getKeyboardType, &HybridTextInputSpecSwift::setKeyboardType);
++      clazz.registerHybridProperty("returnKeyType", &HybridTextInputSpecSwift::getReturnKeyType, &HybridTextInputSpecSwift::setReturnKeyType);
++      clazz.registerHybridProperty("autoCapitalize", &HybridTextInputSpecSwift::getAutoCapitalize, &HybridTextInputSpecSwift::setAutoCapitalize);
++      clazz.registerHybridProperty("autoCorrect", &HybridTextInputSpecSwift::getAutoCorrect, &HybridTextInputSpecSwift::setAutoCorrect);
++      clazz.registerHybridProperty("textContentType", &HybridTextInputSpecSwift::getTextContentType, &HybridTextInputSpecSwift::setTextContentType);
++      clazz.registerHybridProperty("editable", &HybridTextInputSpecSwift::getEditable, &HybridTextInputSpecSwift::setEditable);
++      clazz.registerHybridProperty("clearButtonMode", &HybridTextInputSpecSwift::getClearButtonMode, &HybridTextInputSpecSwift::setClearButtonMode);
++      clazz.registerHybridProperty("textColor", &HybridTextInputSpecSwift::getTextColor, &HybridTextInputSpecSwift::setTextColor);
++      clazz.registerHybridProperty("placeholderTextColor", &HybridTextInputSpecSwift::getPlaceholderTextColor, &HybridTextInputSpecSwift::setPlaceholderTextColor);
++      clazz.registerHybridProperty("selectionColor", &HybridTextInputSpecSwift::getSelectionColor, &HybridTextInputSpecSwift::setSelectionColor);
++      clazz.registerHybridProperty("fontSize", &HybridTextInputSpecSwift::getFontSize, &HybridTextInputSpecSwift::setFontSize);
++      clazz.registerHybridProperty("font", &HybridTextInputSpecSwift::getFont, &HybridTextInputSpecSwift::setFont);
++      clazz.registerHybridProperty("blurOnSubmit", &HybridTextInputSpecSwift::getBlurOnSubmit, &HybridTextInputSpecSwift::setBlurOnSubmit);
+       clazz.registerHybridMethod("setText", &HybridTextInputSpecSwift::setText);
+       clazz.registerHybridMethod("setOnBeforeTextChange", &HybridTextInputSpecSwift::setOnBeforeTextChange);
+       clazz.registerHybridMethod("focus", &HybridTextInputSpecSwift::focus);
+@@ -129,6 +291,9 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridMethod("addOnTextChangedListener", &HybridTextInputSpecSwift::addOnTextChangedListener);
+       clazz.registerHybridMethod("addOnSelectionChangedListener", &HybridTextInputSpecSwift::addOnSelectionChangedListener);
+       clazz.registerHybridMethod("addOnLayoutInvalidatedListener", &HybridTextInputSpecSwift::addOnLayoutInvalidatedListener);
++      clazz.registerHybridMethod("addOnSubmitEditingListener", &HybridTextInputSpecSwift::addOnSubmitEditingListener);
++      clazz.registerHybridMethod("addOnFocusListener", &HybridTextInputSpecSwift::addOnFocusListener);
++      clazz.registerHybridMethod("addOnBlurListener", &HybridTextInputSpecSwift::addOnBlurListener);
+     });
+     return hybridClass;
+   }
+diff --git a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridLabelSpecSwift.hpp b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridLabelSpecSwift.hpp
+index 4b0f2cc106a86425c50e83594d04838b171a9659..a175bffc8d6c18f1ceeae4f6ba7ffb9971a9e514 100644
+--- a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridLabelSpecSwift.hpp
++++ b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridLabelSpecSwift.hpp
+@@ -74,6 +74,12 @@ namespace margelo::nitro::renderer {
+     void setNumberOfLines(double numberOfLines);
+     ::NitroUIRenderer::EllipsizeMode getEllipsizeMode();
+     void setEllipsizeMode(::NitroUIRenderer::EllipsizeMode ellipsizeMode);
++    swift::Optional<double> getLetterSpacing();
++    void setLetterSpacing(const swift::Optional<double>& letterSpacing);
++    swift::String getTextDecorationLine();
++    void setTextDecorationLine(const swift::String& textDecorationLine);
++    swift::Optional<swift::String> getSpansJSON();
++    void setSpansJSON(const swift::Optional<swift::String>& spansJSON);
+     // Methods
+     // Constructor
+     static ::NitroUIRenderer::HybridLabelSpec_cxx constructor();
+diff --git a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp
+index 97b51892f34917eca50a0eb576f33f654c3cd04a..53760151bcc1110537b9267632c9f951efbdb93d 100644
+--- a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp
++++ b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp
+@@ -63,6 +63,34 @@ namespace margelo::nitro::renderer {
+     swift::Optional<swift::String> getPlaceholder();
+     void setPlaceholder(const swift::Optional<swift::String>& placeholder);
+     bool getIsFocused();
++    bool getSecureTextEntry();
++    void setSecureTextEntry(bool secureTextEntry);
++    swift::String getKeyboardType();
++    void setKeyboardType(const swift::String& keyboardType);
++    swift::String getReturnKeyType();
++    void setReturnKeyType(const swift::String& returnKeyType);
++    swift::String getAutoCapitalize();
++    void setAutoCapitalize(const swift::String& autoCapitalize);
++    swift::Optional<bool> getAutoCorrect();
++    void setAutoCorrect(const swift::Optional<bool>& autoCorrect);
++    swift::Optional<swift::String> getTextContentType();
++    void setTextContentType(const swift::Optional<swift::String>& textContentType);
++    bool getEditable();
++    void setEditable(bool editable);
++    swift::String getClearButtonMode();
++    void setClearButtonMode(const swift::String& clearButtonMode);
++    swift::Optional<double> getTextColor();
++    void setTextColor(const swift::Optional<double>& textColor);
++    swift::Optional<double> getPlaceholderTextColor();
++    void setPlaceholderTextColor(const swift::Optional<double>& placeholderTextColor);
++    swift::Optional<double> getSelectionColor();
++    void setSelectionColor(const swift::Optional<double>& selectionColor);
++    double getFontSize();
++    void setFontSize(double fontSize);
++    swift::Optional<swift::String> getFont();
++    void setFont(const swift::Optional<swift::String>& font);
++    bool getBlurOnSubmit();
++    void setBlurOnSubmit(bool blurOnSubmit);
+     // Methods
+     void setText(const swift::String& text);
+     void setOnBeforeTextChange(const swift::Optional<Callback<swift::String(const ::NitroUIRenderer::TextInputEdit&)>>& callback);
+@@ -71,6 +99,9 @@ namespace margelo::nitro::renderer {
+     ::NitroUIRenderer::ListenerSubscription addOnTextChangedListener(const Callback<void(const ::NitroUIRenderer::TextInputChange&)>& listener);
+     ::NitroUIRenderer::ListenerSubscription addOnSelectionChangedListener(const Callback<void(const ::NitroUIRenderer::TextInputChange&)>& listener);
+     ::NitroUIRenderer::ListenerSubscription addOnLayoutInvalidatedListener(const Callback<void()>& listener);
++    ::NitroUIRenderer::ListenerSubscription addOnSubmitEditingListener(const Callback<void()>& listener);
++    ::NitroUIRenderer::ListenerSubscription addOnFocusListener(const Callback<void()>& listener);
++    ::NitroUIRenderer::ListenerSubscription addOnBlurListener(const Callback<void()>& listener);
+ 
+   protected:
+     const std::shared_ptr<const HybridClass>& getHybridClass() override {
+diff --git a/nitrogen/generated/apple/swift/HybridLabelSpec.swift b/nitrogen/generated/apple/swift/HybridLabelSpec.swift
+index 6f8f463cd412eb94ba01569e0224dd51270337f0..aeb4301655758d87b53bec367f588c7d0696dc75 100644
+--- a/nitrogen/generated/apple/swift/HybridLabelSpec.swift
++++ b/nitrogen/generated/apple/swift/HybridLabelSpec.swift
+@@ -22,6 +22,9 @@ public protocol HybridLabelSpec_protocol: HybridLabelSpec_base, HybridObject, Hy
+   var textAlign: TextAlignment? { get set }
+   var numberOfLines: Double { get set }
+   var ellipsizeMode: EllipsizeMode { get set }
++  var letterSpacing: Double? { get set }
++  var textDecorationLine: String { get set }
++  var spansJSON: String? { get set }
+ 
+   // Methods
+ 
+diff --git a/nitrogen/generated/apple/swift/HybridLabelSpec_cxx.swift b/nitrogen/generated/apple/swift/HybridLabelSpec_cxx.swift
+index 4e1ad2a5404173faa8963bce897d9a2eef9b3b70..bf635dc62076437478464466bd074f96a9d99c3b 100644
+--- a/nitrogen/generated/apple/swift/HybridLabelSpec_cxx.swift
++++ b/nitrogen/generated/apple/swift/HybridLabelSpec_cxx.swift
+@@ -214,6 +214,33 @@ public final class HybridLabelSpec_cxx: HybridViewSpec_cxx {
+     __implementation.ellipsizeMode = ellipsizeMode
+   }
+ 
++  public final func getLetterSpacing() -> Double? {
++    let value = __implementation.letterSpacing
++    return value
++  }
++
++  public final func setLetterSpacing(letterSpacing: Double?) -> Void {
++    __implementation.letterSpacing = letterSpacing
++  }
++
++  public final func getTextDecorationLine() -> String {
++    let value = __implementation.textDecorationLine
++    return value
++  }
++
++  public final func setTextDecorationLine(textDecorationLine: String) -> Void {
++    __implementation.textDecorationLine = textDecorationLine
++  }
++
++  public final func getSpansJSON() -> String? {
++    let value = __implementation.spansJSON
++    return value
++  }
++
++  public final func setSpansJSON(spansJSON: String?) -> Void {
++    __implementation.spansJSON = spansJSON
++  }
++
+   // Methods
+ 
+   // Constructor
+diff --git a/nitrogen/generated/apple/swift/HybridTextInputSpec.swift b/nitrogen/generated/apple/swift/HybridTextInputSpec.swift
+index 20ea9a695dd49b31ff1304e0dc5d862fb608f55a..7980e5f4ea3168370faba0707953bfa99c60a841 100644
+--- a/nitrogen/generated/apple/swift/HybridTextInputSpec.swift
++++ b/nitrogen/generated/apple/swift/HybridTextInputSpec.swift
+@@ -19,6 +19,20 @@ public protocol HybridTextInputSpec_protocol: HybridTextInputSpec_base, HybridOb
+   var markedTextRange: TextRange? { get }
+   var placeholder: String? { get set }
+   var isFocused: Bool { get }
++  var secureTextEntry: Bool { get set }
++  var keyboardType: String { get set }
++  var returnKeyType: String { get set }
++  var autoCapitalize: String { get set }
++  var autoCorrect: Bool? { get set }
++  var textContentType: String? { get set }
++  var editable: Bool { get set }
++  var clearButtonMode: String { get set }
++  var textColor: Double? { get set }
++  var placeholderTextColor: Double? { get set }
++  var selectionColor: Double? { get set }
++  var fontSize: Double { get set }
++  var font: String? { get set }
++  var blurOnSubmit: Bool { get set }
+ 
+   // Methods
+   func setText(text: String) throws -> Void
+@@ -28,6 +42,9 @@ public protocol HybridTextInputSpec_protocol: HybridTextInputSpec_base, HybridOb
+   func addOnTextChangedListener(listener: any Callback<(/* change */ TextInputChange), Void>) throws -> ListenerSubscription
+   func addOnSelectionChangedListener(listener: any Callback<(/* change */ TextInputChange), Void>) throws -> ListenerSubscription
+   func addOnLayoutInvalidatedListener(listener: any Callback<(), Void>) throws -> ListenerSubscription
++  func addOnSubmitEditingListener(listener: any Callback<(), Void>) throws -> ListenerSubscription
++  func addOnFocusListener(listener: any Callback<(), Void>) throws -> ListenerSubscription
++  func addOnBlurListener(listener: any Callback<(), Void>) throws -> ListenerSubscription
+ 
+   // Static Properties
+ 
+diff --git a/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift b/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift
+index f60cd1d0798a5fccabdc1138824ba82ed17e982e..d88ea8991df2f31d829c83c02859625e7d659cb4 100644
+--- a/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift
++++ b/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift
+@@ -165,6 +165,132 @@ public final class HybridTextInputSpec_cxx: HybridViewSpec_cxx {
+     return value
+   }
+ 
++  public final func getSecureTextEntry() -> Bool {
++    let value = __implementation.secureTextEntry
++    return value
++  }
++
++  public final func setSecureTextEntry(secureTextEntry: Bool) -> Void {
++    __implementation.secureTextEntry = secureTextEntry
++  }
++
++  public final func getKeyboardType() -> String {
++    let value = __implementation.keyboardType
++    return value
++  }
++
++  public final func setKeyboardType(keyboardType: String) -> Void {
++    __implementation.keyboardType = keyboardType
++  }
++
++  public final func getReturnKeyType() -> String {
++    let value = __implementation.returnKeyType
++    return value
++  }
++
++  public final func setReturnKeyType(returnKeyType: String) -> Void {
++    __implementation.returnKeyType = returnKeyType
++  }
++
++  public final func getAutoCapitalize() -> String {
++    let value = __implementation.autoCapitalize
++    return value
++  }
++
++  public final func setAutoCapitalize(autoCapitalize: String) -> Void {
++    __implementation.autoCapitalize = autoCapitalize
++  }
++
++  public final func getAutoCorrect() -> Bool? {
++    let value = __implementation.autoCorrect
++    return value
++  }
++
++  public final func setAutoCorrect(autoCorrect: Bool?) -> Void {
++    __implementation.autoCorrect = autoCorrect
++  }
++
++  public final func getTextContentType() -> String? {
++    let value = __implementation.textContentType
++    return value
++  }
++
++  public final func setTextContentType(textContentType: String?) -> Void {
++    __implementation.textContentType = textContentType
++  }
++
++  public final func getEditable() -> Bool {
++    let value = __implementation.editable
++    return value
++  }
++
++  public final func setEditable(editable: Bool) -> Void {
++    __implementation.editable = editable
++  }
++
++  public final func getClearButtonMode() -> String {
++    let value = __implementation.clearButtonMode
++    return value
++  }
++
++  public final func setClearButtonMode(clearButtonMode: String) -> Void {
++    __implementation.clearButtonMode = clearButtonMode
++  }
++
++  public final func getTextColor() -> Double? {
++    let value = __implementation.textColor
++    return value
++  }
++
++  public final func setTextColor(textColor: Double?) -> Void {
++    __implementation.textColor = textColor
++  }
++
++  public final func getPlaceholderTextColor() -> Double? {
++    let value = __implementation.placeholderTextColor
++    return value
++  }
++
++  public final func setPlaceholderTextColor(placeholderTextColor: Double?) -> Void {
++    __implementation.placeholderTextColor = placeholderTextColor
++  }
++
++  public final func getSelectionColor() -> Double? {
++    let value = __implementation.selectionColor
++    return value
++  }
++
++  public final func setSelectionColor(selectionColor: Double?) -> Void {
++    __implementation.selectionColor = selectionColor
++  }
++
++  public final func getFontSize() -> Double {
++    let value = __implementation.fontSize
++    return value
++  }
++
++  public final func setFontSize(fontSize: Double) -> Void {
++    __implementation.fontSize = fontSize
++  }
++
++  public final func getFont() -> String? {
++    let value = __implementation.font
++    return value
++  }
++
++  public final func setFont(font: String?) -> Void {
++    __implementation.font = font
++  }
++
++  public final func getBlurOnSubmit() -> Bool {
++    let value = __implementation.blurOnSubmit
++    return value
++  }
++
++  public final func setBlurOnSubmit(blurOnSubmit: Bool) -> Void {
++    __implementation.blurOnSubmit = blurOnSubmit
++  }
++
+   // Methods
+ 
+   public final func setText(text: String) -> bridge.Result_void {
+@@ -238,4 +364,40 @@ public final class HybridTextInputSpec_cxx: HybridViewSpec_cxx {
+       return bridge.Result_void.withError(error.toCpp())
+     }
+   }
++
++  public final func addOnSubmitEditingListener(listener: UnsafeRawPointer, __onResult: UnsafeRawPointer) -> bridge.Result_void {
++    do {
++      let value = try __implementation.addOnSubmitEditingListener(listener: listener.load(as: margelo.nitro.renderer.swift_bridge.Callback_void.self))
++      withUnsafePointer(to: value) { pointer in
++        margelo.nitro.SwiftResultConsumer.consume(__onResult, UnsafeRawPointer(pointer))
++      }
++      return bridge.Result_void.withValue()
++    } catch {
++      return bridge.Result_void.withError(error.toCpp())
++    }
++  }
++
++  public final func addOnFocusListener(listener: UnsafeRawPointer, __onResult: UnsafeRawPointer) -> bridge.Result_void {
++    do {
++      let value = try __implementation.addOnFocusListener(listener: listener.load(as: margelo.nitro.renderer.swift_bridge.Callback_void.self))
++      withUnsafePointer(to: value) { pointer in
++        margelo.nitro.SwiftResultConsumer.consume(__onResult, UnsafeRawPointer(pointer))
++      }
++      return bridge.Result_void.withValue()
++    } catch {
++      return bridge.Result_void.withError(error.toCpp())
++    }
++  }
++
++  public final func addOnBlurListener(listener: UnsafeRawPointer, __onResult: UnsafeRawPointer) -> bridge.Result_void {
++    do {
++      let value = try __implementation.addOnBlurListener(listener: listener.load(as: margelo.nitro.renderer.swift_bridge.Callback_void.self))
++      withUnsafePointer(to: value) { pointer in
++        margelo.nitro.SwiftResultConsumer.consume(__onResult, UnsafeRawPointer(pointer))
++      }
++      return bridge.Result_void.withValue()
++    } catch {
++      return bridge.Result_void.withError(error.toCpp())
++    }
++  }
+ }
+diff --git a/src/components/Text.tsx b/src/components/Text.tsx
+index 804ed48e348a8f1a6ecf36c00bce35de7413a949..4d8cf4ee687ddecbaf3e148bdab9b7c2bc135424 100644
+--- a/src/components/Text.tsx
++++ b/src/components/Text.tsx
+@@ -1,16 +1,37 @@
+ import { Label } from "../hybrids";
++import type { FontWeight } from "../specs/Label.nitro";
+ import { registerView } from "../ViewRegistry";
+ import { viewPropsSetters } from "../ViewPropSetters";
+ import type { FontAsset } from "../types/FontAsset";
+ import type { SharedViewProps } from "./View";
+ import { processColor, type ColorValue } from "../ColorValue";
+ 
++/** Text decoration, matching React Native's `textDecorationLine` values. */
++export type TextDecorationLine = "none" | "underline" | "line-through" | "underline line-through";
++
++/** A styled run inside {@linkcode Text}. Unset fields inherit the Text's values. */
++export type TextSpan = {
++  text: string;
++  color?: ColorValue;
++  fontSize?: number;
++  fontWeight?: FontWeight;
++  font?: FontAsset;
++  textDecorationLine?: TextDecorationLine;
++  letterSpacing?: number;
++  backgroundColor?: ColorValue;
++};
++
+ /** Content and typography options for {@linkcode Text}. */
+ export type TextProps = Omit<SharedViewProps, "children"> &
+   Partial<Pick<Label,
+     "text" | "fontSize" | "fontWeight" |
+-    "lineHeight" | "textAlign" | "numberOfLines" | "ellipsizeMode"
++    "lineHeight" | "textAlign" | "numberOfLines" | "ellipsizeMode" |
++    "letterSpacing"
+   >> & {
++    /** Underline or strike-through. Defaults to none. */
++    textDecorationLine?: TextDecorationLine;
++    /** Styled runs that replace the text, used for nested React Native `<Text>` elements. */
++    spans?: readonly TextSpan[];
+     /** Text color. Defaults to opaque black. */
+     color?: ColorValue;
+     children?: string | string[];
+@@ -41,6 +62,15 @@ export const Text = registerView(
+     lineHeight(view, value) { view.lineHeight = value; },
+     numberOfLines(view, value) { view.numberOfLines = value ?? 0; },
+     ellipsizeMode(view, value) { view.ellipsizeMode = value ?? "tail"; },
++    letterSpacing(view, value) { view.letterSpacing = value; },
++    textDecorationLine(view, value) { view.textDecorationLine = value ?? "none"; },
++    spans(view, value) {
++      view.spansJSON = value === undefined ? undefined : JSON.stringify(value.map((span) => ({
++        ...span,
++        color: span.color === undefined ? undefined : processColor(span.color),
++        backgroundColor: span.backgroundColor === undefined ? undefined : processColor(span.backgroundColor),
++      })));
++    },
+     gestureRecognizers(view, propValue) {
+       const enableInteractions = propValue !== undefined && propValue != null
+       // UILabel has gesture recognizers but its user interaction must be enabled explicitly
+diff --git a/src/components/TextInput/TextInput.tsx b/src/components/TextInput/TextInput.tsx
+index c96dbd18de8bdaffeaf5ae6af44d55b37be955a4..614cbf7970923319c2012d08dac3a8fbeec7cb6b 100644
+--- a/src/components/TextInput/TextInput.tsx
++++ b/src/components/TextInput/TextInput.tsx
+@@ -13,7 +13,7 @@ import type { TextInputProps } from './TextInputProps'
+  * @see {@linkcode TextInputProps}
+  */
+ export function TextInput(props: TextInputProps) {
+-  const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, ref, layout, ...viewProps } = props
++  const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, onSubmitEditing: _onSubmitEditing, onFocus: _onFocus, onBlur: _onBlur, ref, layout, ...viewProps } = props
+   const requestLayout = useContext(RootLayoutContext)
+   if (requestLayout === undefined) {
+     throw new Error('TextInput must be used inside a NitroUI root created by renderRoot().')
+@@ -37,9 +37,21 @@ export function TextInput(props: TextInputProps) {
+     const subscription = input.addOnTextChangedListener((change) => {
+       committedProps.current.onTextChanged?.(change)
+     })
++    const submitSubscription = input.addOnSubmitEditingListener(() => {
++      committedProps.current.onSubmitEditing?.()
++    })
++    const focusSubscription = input.addOnFocusListener(() => {
++      committedProps.current.onFocus?.()
++    })
++    const blurSubscription = input.addOnBlurListener(() => {
++      committedProps.current.onBlur?.()
++    })
+     return () => {
+       subscription.remove()
+       layoutSubscription.remove()
++      submitSubscription.remove()
++      focusSubscription.remove()
++      blurSubscription.remove()
+       inputRef.current = null
+     }
+   }, [requestLayout])
+@@ -86,6 +98,7 @@ export function TextInput(props: TextInputProps) {
+       multiline={multiline}
+       initialText={initialText.current}
+       placeholder={placeholder}
++      blurOnSubmit={viewProps.blurOnSubmit ?? !multiline}
+       layout={{ height: multiline ? 120 : 44, overflow: 'hidden', ...layout }}
+     />
+   )
+diff --git a/src/components/TextInput/TextInputHost.ts b/src/components/TextInput/TextInputHost.ts
+index d44d3f763202b060c5a53898610f5d56f80f4ff4..7def0ecbc2ec05fdefa532d022eb80c58024b2d7 100644
+--- a/src/components/TextInput/TextInputHost.ts
++++ b/src/components/TextInput/TextInputHost.ts
+@@ -2,6 +2,40 @@ import { Application } from '../../hybrids'
+ import { registerView } from '../../ViewRegistry'
+ import { viewPropsSetters } from '../../ViewPropSetters'
+ import type { SharedViewProps } from '../View'
++import { processColor, type ColorValue } from '../../ColorValue'
++import type { FontAsset } from '../../types/FontAsset'
++
++/** The software keyboard layout, matching React Native's `keyboardType` values. */
++export type TextInputKeyboardType = 'default' | 'email-address' | 'numeric' | 'phone-pad' | 'number-pad' | 'decimal-pad' | 'url' | 'ascii-capable' | 'web-search'
++/** The return key label, matching React Native's `returnKeyType` values. */
++export type TextInputReturnKeyType = 'default' | 'done' | 'go' | 'next' | 'search' | 'send' | 'join' | 'route' | 'continue'
++/** Automatic capitalization, matching React Native's `autoCapitalize` values. */
++export type TextInputAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters'
++/** When the clear button shows (single-line only), matching React Native's `clearButtonMode`. */
++export type TextInputClearButtonMode = 'never' | 'while-editing' | 'unless-editing' | 'always'
++
++/** React Native-style input traits and styling shared by the host and the public component. */
++export type TextInputTraitProps = {
++  secureTextEntry?: boolean
++  keyboardType?: TextInputKeyboardType
++  returnKeyType?: TextInputReturnKeyType
++  /** @default 'sentences' */
++  autoCapitalize?: TextInputAutoCapitalize
++  autoCorrect?: boolean
++  /** A UITextContentType raw value, such as `username`, `password` or `emailAddress`. */
++  textContentType?: string
++  /** @default true */
++  editable?: boolean
++  clearButtonMode?: TextInputClearButtonMode
++  color?: ColorValue
++  placeholderTextColor?: ColorValue
++  selectionColor?: ColorValue
++  /** @default 17 */
++  fontSize?: number
++  font?: FontAsset
++  /** Resign focus on return. Defaults to true for single-line inputs and false for multiline inputs. */
++  blurOnSubmit?: boolean
++}
+ 
+ /** Construction and view props for the internal TextInput host. */
+ export type TextInputHostProps = Omit<SharedViewProps, 'children'> & {
+@@ -11,7 +45,7 @@ export type TextInputHostProps = Omit<SharedViewProps, 'children'> & {
+   initialText: string
+   /** The text displayed while empty. */
+   placeholder?: string
+-}
++} & TextInputTraitProps
+ 
+ /** Internal host for the React TextInput component. */
+ export const TextInputHost = registerView('TextInput', (props) => {
+@@ -23,4 +57,18 @@ export const TextInputHost = registerView('TextInput', (props) => {
+   placeholder(input, value) {
+     input.placeholder = value
+   },
++  secureTextEntry(input, value) { input.secureTextEntry = value ?? false },
++  keyboardType(input, value) { input.keyboardType = value ?? 'default' },
++  returnKeyType(input, value) { input.returnKeyType = value ?? 'default' },
++  autoCapitalize(input, value) { input.autoCapitalize = value ?? 'sentences' },
++  autoCorrect(input, value) { input.autoCorrect = value },
++  textContentType(input, value) { input.textContentType = value },
++  editable(input, value) { input.editable = value ?? true },
++  clearButtonMode(input, value) { input.clearButtonMode = value ?? 'never' },
++  color(input, value) { input.textColor = value === undefined ? undefined : processColor(value) },
++  placeholderTextColor(input, value) { input.placeholderTextColor = value === undefined ? undefined : processColor(value) },
++  selectionColor(input, value) { input.selectionColor = value === undefined ? undefined : processColor(value) },
++  fontSize(input, value) { input.fontSize = value ?? 17 },
++  font(input, value) { input.font = value },
++  blurOnSubmit(input, value) { input.blurOnSubmit = value ?? !input.multiline },
+ })
+diff --git a/src/components/TextInput/TextInputProps.ts b/src/components/TextInput/TextInputProps.ts
+index d326f0c505466e2bfaa6b89a6f7c66f807f802f4..b00751cede107d9b2a8a00422cb52b8f5d718992 100644
+--- a/src/components/TextInput/TextInputProps.ts
++++ b/src/components/TextInput/TextInputProps.ts
+@@ -3,9 +3,10 @@ import type { TextInput } from '../../specs/TextInput/TextInput.nitro'
+ import type { TextInputChange } from '../../specs/TextInput/TextInputChange'
+ import type { TextInputEdit } from '../../specs/TextInput/TextInputEdit'
+ import type { SharedViewProps } from '../View'
++import type { TextInputTraitProps } from './TextInputHost'
+ 
+ /** Props for the TextInput component. The ref exposes the native {@linkcode TextInput}. */
+-export type TextInputProps = Omit<SharedViewProps, 'children'> & RefAttributes<TextInput> & {
++export type TextInputProps = Omit<SharedViewProps, 'children'> & RefAttributes<TextInput> & TextInputTraitProps & {
+   /** Accepts newlines and scrolls vertically. Cannot change without a new React key. @default false */
+   multiline?: boolean
+   /** The text displayed while empty. */
+@@ -23,4 +24,10 @@ export type TextInputProps = Omit<SharedViewProps, 'children'> & RefAttributes<T
+    * Programmatic setText calls bypass this callback. Do not mutate the input inside it.
+    */
+   onBeforeTextChange?: (edit: TextInputEdit) => string
++  /** Called when the return key submits: single-line inputs, or multiline inputs with blurOnSubmit. */
++  onSubmitEditing?: () => void
++  /** Called when the input becomes the first responder. */
++  onFocus?: () => void
++  /** Called when the input resigns first responder. */
++  onBlur?: () => void
+ }
+diff --git a/src/index.ts b/src/index.ts
+index be53b8700520428a48d654c5a24bdbf793bab661..60cd40ac87221364ba615ffd57744e28b6ea26e7 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -18,6 +18,13 @@ export type { TextInputProps } from './components/TextInput/TextInputProps'
+ export type { TextInput as TextInputRef } from './specs/TextInput/TextInput.nitro'
+ export type { TextInputChange } from './specs/TextInput/TextInputChange'
+ export type { TextInputEdit } from './specs/TextInput/TextInputEdit'
++export type {
++  TextInputAutoCapitalize,
++  TextInputClearButtonMode,
++  TextInputKeyboardType,
++  TextInputReturnKeyType,
++  TextInputTraitProps,
++} from './components/TextInput/TextInputHost'
+ export * from './components/ScrollView'
+ export * from './components/ScrollViewContent'
+ export type { RefreshControl } from './components/RefreshControl'
+@@ -37,6 +44,9 @@ export { useColorScheme } from './hooks/useColorScheme'
+ export { Appearance, type ColorSchemeName, type ColorSchemeOverride } from './Appearance'
+ export { useRootContext } from './hooks/useRootContext'
+ export { RootContext as ViewControllerContext } from './contexts/RootContext'
++export { RootLayoutContext } from './contexts/RootLayoutContext'
++export { RendererContext } from './contexts/RendererContext'
++export type { ReactRoot } from './types/ReactRoot'
+ export { registerView } from './ViewRegistry'
+ export { viewPropsSetters } from './ViewPropSetters'
+ export type { ViewDefinitionMap } from './types/ViewPropsUpdater'
+diff --git a/src/specs/Label.nitro.ts b/src/specs/Label.nitro.ts
+index 0160f7c22c82c325e0268d6d06ec58108fc2dd82..84cb4694d0e68320c1425ae69efad0c7cffc9656 100644
+--- a/src/specs/Label.nitro.ts
++++ b/src/specs/Label.nitro.ts
+@@ -44,4 +44,15 @@ export declare class Label extends View {
+   numberOfLines: number
+   /** Truncation at the line limit. Defaults to tail. */
+   ellipsizeMode: EllipsizeMode
++  /** Extra space between characters, in points. Undefined uses the font's spacing. */
++  letterSpacing?: number
++  /** A React Native `textDecorationLine` value: none, underline, line-through or 'underline line-through'. */
++  textDecorationLine: string
++  /**
++   * JSON array of styled runs that replace `text` when set. Each run is
++   * `{ text, color?, fontSize?, fontWeight?, font?, textDecorationLine?, letterSpacing?, backgroundColor? }`
++   * with colors as 0xRRGGBBAA numbers; unset fields inherit the label's values.
++   * Used for nested React Native `<Text>` elements.
++   */
++  spansJSON?: string
+ }
+diff --git a/src/specs/TextInput/TextInput.nitro.ts b/src/specs/TextInput/TextInput.nitro.ts
+index fd9e20dd801f1657acd508f13d26c476f282df9b..f2a919b9c03adff6119d0d407b2fea18b5c7a7fd 100644
+--- a/src/specs/TextInput/TextInput.nitro.ts
++++ b/src/specs/TextInput/TextInput.nitro.ts
+@@ -24,6 +24,34 @@ export declare class TextInput extends View {
+   placeholder?: string
+   /** Whether this input is the first responder. */
+   readonly isFocused: boolean
++  /** Masks the text (single-line only). Defaults to false. */
++  secureTextEntry: boolean
++  /** A React Native `keyboardType` value. Unknown values use the default keyboard. */
++  keyboardType: string
++  /** A React Native `returnKeyType` value. */
++  returnKeyType: string
++  /** A React Native `autoCapitalize` value: none, sentences, words or characters. */
++  autoCapitalize: string
++  /** Undefined uses the system default. */
++  autoCorrect?: boolean
++  /** A UITextContentType raw value such as `username`, `password` or `emailAddress`. Undefined clears it. */
++  textContentType?: string
++  /** Whether the user can edit the text. Defaults to true. */
++  editable: boolean
++  /** A React Native `clearButtonMode` value (single-line only). */
++  clearButtonMode: string
++  /** Text color as 0xRRGGBBAA. Undefined uses the system label color. */
++  textColor?: number
++  /** Placeholder color as 0xRRGGBBAA. Undefined uses the system placeholder color. */
++  placeholderTextColor?: number
++  /** Cursor and selection color as 0xRRGGBBAA. Undefined uses the tint color. */
++  selectionColor?: number
++  /** Positive font size in points. Defaults to 17. */
++  fontSize: number
++  /** Font asset identifier from an imported .ttf or .otf file. Undefined uses the system font. */
++  font?: string
++  /** Resigns focus when the return key is pressed on a single-line input. Defaults to true. */
++  blurOnSubmit: boolean
+ 
+   /**
+    * Replaces the text without emitting a native edit event. Equal values are ignored.
+@@ -53,4 +81,10 @@ export declare class TextInput extends View {
+    * @internal
+    */
+   addOnLayoutInvalidatedListener(listener: () => void): ListenerSubscription
++  /** Observes return key presses that submit (single-line, or multiline with blurOnSubmit). */
++  addOnSubmitEditingListener(listener: () => void): ListenerSubscription
++  /** Observes the input becoming the first responder. */
++  addOnFocusListener(listener: () => void): ListenerSubscription
++  /** Observes the input resigning first responder. */
++  addOnBlurListener(listener: () => void): ListenerSubscription
+ }

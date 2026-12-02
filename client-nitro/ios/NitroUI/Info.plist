@@ -13,8 +13,14 @@
 	<array>
 		<string>_nitroui._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>BChat needs camera access so you can take photos and videos to share in class chats.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Find NitroUI dev servers on your network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>BChat needs microphone access to record sound when you take videos to share in class chats.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>BChat needs access to your photos so you can share them in class chats and set a profile picture.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

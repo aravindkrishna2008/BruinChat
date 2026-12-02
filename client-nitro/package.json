@@ -18,10 +18,15 @@
     "nitro-ui-navigation": "0.2.1",
     "nitro-ui-glass": "0.2.1",
     "nitro-ui-cli": "0.2.1",
-    "react": "19.3.0"
+    "react": "19.3.0",
+    "nitro-mmkv": "0.2.1",
+    "app-bchatnative": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-renderer@0.2.1": "patches/nitro-ui-renderer@0.2.1.patch"
   }
 }
