@@ -12,7 +12,7 @@ export declare class NativeSwitch extends View {
   enabled: boolean
   /** Track color when on, 0xRRGGBBAA. */
   onTrackColor: number | undefined
-  /** Track color when off, 0xRRGGBBAA. */
+  /** UISwitch tintColor (React Native trackColor.false), 0xRRGGBBAA. */
   offTrackColor: number | undefined
   thumbColor: number | undefined
   /** Called with the new value after a user toggle. */
