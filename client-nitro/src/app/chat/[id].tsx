@@ -1,5 +1,7 @@
-import { Placeholder } from "../../navigation/Placeholder";
+import { useLocalSearchParams } from "../../navigation/router";
+import ConversationScreen from "../../components/conversation/ConversationScreen";
 
-export default function Screen() {
-  return <Placeholder route="/chat/[id]" />;
+export default function ChatScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <ConversationScreen key={id} chatId={id} />;
 }
