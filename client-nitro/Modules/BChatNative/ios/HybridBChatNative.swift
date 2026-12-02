@@ -75,11 +75,19 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     let promise: any Promise<Void> = .pending()
     MainActor.assumeIsolated {
       let presented = controller.viewController
-      guard presented.presentingViewController != nil else {
+      guard let presenting = presented.presentingViewController else {
         promise.resolve()
         return
       }
-      presented.dismiss(animated: animated) {
+      // presented.dismiss would only remove what sits over this modal and leave
+      // the modal up, so dismiss from its presenter. An alert shown over it in
+      // the same tick it closes (React commits the close later) is put back
+      // straight away instead of being lost with it, as React Native keeps it.
+      let alert = presented.presentedViewController as? UIAlertController
+      presenting.dismiss(animated: animated && alert == nil) {
+        if let alert, alert.presentingViewController == nil, let top = TopViewController.find() {
+          top.present(alert, animated: false)
+        }
         promise.resolve()
       }
     }
