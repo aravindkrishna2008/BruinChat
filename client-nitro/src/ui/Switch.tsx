@@ -21,14 +21,16 @@ export function Switch(props: SwitchProps) {
   const converted = convertStyle(style as StyleProp<AnyStyle>)
   switchSize ??= bchatNative().switchSize
   const [width, height] = switchSize
+  // As React Native: trackColor.false is the UISwitch tint, and ios_backgroundColor fills a rounded background.
+  const background = ios_backgroundColor === undefined ? converted.shared : { cornerRadius: 16, ...converted.shared, background: ios_backgroundColor }
   return (
     <SwitchHost
       layout={{ width, height, ...converted.layout }}
-      style={converted.shared}
+      style={background}
       value={value}
       enabled={!disabled}
       onTrackColor={trackColor?.true ?? undefined}
-      offTrackColor={trackColor?.false ?? ios_backgroundColor}
+      offTrackColor={trackColor?.false ?? undefined}
       thumbColor={thumbColor}
       onValueChange={onValueChange}
     />

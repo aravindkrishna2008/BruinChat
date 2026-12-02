@@ -94,6 +94,24 @@ export interface NativeTabBarAppearance {
   badgeFont?: string
 }
 
+/** React Native accessibility props, resolved to UIKit's (see src/ui/accessibility.ts). */
+export interface NativeAccessibility {
+  /** isAccessibilityElement; undefined keeps the view's default. */
+  accessible?: boolean
+  /** Without one, an accessibility element reads its descendants' labels, as in React Native. */
+  label?: string
+  hint?: string
+  value?: string
+  /** UIAccessibilityTraits names, such as `button`, `header`, `selected` or `notEnabled`. */
+  traits: string[]
+  elementsHidden: boolean
+  viewIsModal: boolean
+  /** accessibilityActions names. `activate`, `increment`, `decrement`, `escape` and `magicTap` are UIKit's standard actions; others become custom actions. */
+  actions: string[]
+  /** One per action; empty uses the name. */
+  actionLabels: string[]
+}
+
 export interface NativeThumbnail {
   uri: string
   width: number
@@ -186,6 +204,9 @@ export declare class BChatNative extends HybridObject {
    */
   observePressState(view: View, listener: (pressed: boolean) => void): number
   unobservePressState(id: number): void
+
+  /** Applies accessibility props to the view; `onAction` receives the name of a performed action. */
+  setAccessibility(view: View, accessibility: NativeAccessibility, onAction: (name: string) => void): void
 
   /** UIAccessibility.isReduceMotionEnabled. */
   readonly reduceMotionEnabled: boolean

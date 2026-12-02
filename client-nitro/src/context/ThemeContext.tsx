@@ -1,6 +1,6 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import { useColorScheme } from "../ui";
-import { AsyncStorage } from "../platform/storage";
+import { createContext, useContext, useState, useLayoutEffect, type ReactNode } from "react";
+import { Appearance, useColorScheme } from "../ui";
+import { AsyncStorage, getItemSync } from "../platform/storage";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -114,6 +114,10 @@ export const fonts = {
 
 const STORAGE_KEY = "@bruinchat_theme";
 
+export function themeBackground(scheme: "light" | "dark") {
+  return (scheme === "dark" ? darkColors : lightColors).background;
+}
+
 type ThemeContextType = {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
@@ -128,17 +132,27 @@ const ThemeContext = createContext<ThemeContextType>({
   isDark: false,
 });
 
+function savedMode(): ThemeMode {
+  const saved = getItemSync(STORAGE_KEY);
+  return saved === "light" || saved === "dark" ? saved : "system";
+}
+
+// UIKit draws the tab bar, alerts, keyboards and the status bar from the
+// window's interface style, so the in-app choice overrides it ("system"
+// clears the override). Applied at load, before the first window exists.
+function applyMode(mode: ThemeMode) {
+  Appearance.setColorScheme(mode === "system" ? null : mode);
+}
+const initialMode = savedMode();
+applyMode(initialMode);
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>("system");
+  const [mode, setModeState] = useState<ThemeMode>(initialMode);
 
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
-      if (saved === "light" || saved === "dark" || saved === "system") {
-        setModeState(saved);
-      }
-    });
-  }, []);
+  useLayoutEffect(() => {
+    applyMode(mode);
+  }, [mode]);
 
   const setMode = async (newMode: ThemeMode) => {
     setModeState(newMode);

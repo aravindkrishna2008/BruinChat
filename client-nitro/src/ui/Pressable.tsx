@@ -3,6 +3,7 @@ import { AnimationCurve, GestureRecognizerState, LongPressGestureRecognizer, Tap
 import { View, type GestureRecognizer, type ViewHandle, type ViewProps } from './View'
 import { flattenStyle, type StyleProp, type ViewStyle } from './styles'
 import { bchatNative } from './native'
+import type { AccessibilityProps } from './accessibility'
 
 export interface PressableStateCallbackType { pressed: boolean }
 
@@ -115,6 +116,14 @@ function useForwardedRef(ref: Ref<ViewHandle> | undefined, ...own: ((value: View
   }, [])
 }
 
+/** Pressables are accessibility elements unless told otherwise, and report `disabled`, as in React Native. */
+function pressableAccessibility(props: AccessibilityProps, disabled: boolean | null | undefined): AccessibilityProps {
+  return {
+    accessible: props.accessible !== false,
+    accessibilityState: disabled != null ? { ...props.accessibilityState, disabled } : props.accessibilityState,
+  }
+}
+
 /** React Native's Pressable: style and children may be functions of `{ pressed }`. */
 export function Pressable(props: PressableProps) {
   const { style, children, onPress, onLongPress, onPressIn, onPressOut, disabled, delayLongPress, ref, ...rest } = props
@@ -125,6 +134,7 @@ export function Pressable(props: PressableProps) {
   return (
     <View
       {...rest}
+      {...pressableAccessibility(rest, disabled)}
       ref={setRef}
       style={typeof style === 'function' ? style(state) : style}
       gestureRecognizers={recognizers}
@@ -156,5 +166,5 @@ export function TouchableOpacity(props: TouchableOpacityProps) {
     view.animate(pressed ? 0.05 : 0.15, AnimationCurve.EaseInOut, () => { view.opacity = target }).startAnimation()
   })
   const setRef = useForwardedRef(ref, viewRef, (value) => { handle.current = value })
-  return <View {...rest} ref={setRef} gestureRecognizers={recognizers} />
+  return <View {...rest} {...pressableAccessibility(rest, disabled)} ref={setRef} gestureRecognizers={recognizers} />
 }

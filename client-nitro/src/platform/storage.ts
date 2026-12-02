@@ -26,6 +26,11 @@ export const AsyncStorage = {
   },
 }
 
+/** Reads an AsyncStorage item synchronously, for state that must be right on the first frame. */
+export function getItemSync(key: string): string | null {
+  return mmkv().getString(key) ?? null
+}
+
 /** expo-secure-store's keychainAccessible constants. */
 export const AFTER_FIRST_UNLOCK = 0
 export const AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY = 1

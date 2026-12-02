@@ -1,5 +1,6 @@
 export { BChatNative } from './BChatNative.nitro'
 export type {
+  NativeAccessibility,
   NativeAlertButton,
   NativeFileInfo,
   NativePermissionResponse,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard as NitroKeyboard, useColorScheme as useNitroColorScheme, useRootContext, type ColorSchemeName } from 'nitro-ui-renderer'
+import { Appearance as NitroAppearance, Keyboard as NitroKeyboard, useColorScheme as useNitroColorScheme, useRootContext, type ColorSchemeName } from 'nitro-ui-renderer'
 import { bchatNative } from './native'
 import { flattenStyle, type AnyStyle, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from './styles'
 
@@ -60,6 +60,22 @@ export function useWindowDimensions(): ScaledSize {
 
 export function useColorScheme(): ColorSchemeName {
   return useNitroColorScheme()
+}
+
+/**
+ * React Native's Appearance. setColorScheme sets every window's overrideUserInterfaceStyle (and
+ * that of windows created later), so UIKit chrome such as tab bars, alerts and keyboards follows it.
+ */
+export const Appearance = {
+  getColorScheme(): ColorSchemeName {
+    return NitroAppearance.getColorScheme()
+  },
+  setColorScheme(scheme: ColorSchemeName | 'unspecified' | null | undefined) {
+    NitroAppearance.setColorScheme(scheme === 'light' || scheme === 'dark' ? scheme : 'auto')
+  },
+  addChangeListener(listener: (preferences: { colorScheme: ColorSchemeName }) => void) {
+    return NitroAppearance.addOnColorSchemeChangedListener((colorScheme) => listener({ colorScheme }))
+  },
 }
 
 /** React Native's Keyboard (dismiss only; NitroUI reports the inset through useKeyboardInset). */

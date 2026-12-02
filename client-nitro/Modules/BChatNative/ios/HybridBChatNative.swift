@@ -135,6 +135,10 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     MainActor.assumeIsolated { PressStateObservers.unobserve(Int(id)) }
   }
 
+  func setAccessibility(view: any HybridViewSpec, accessibility: NativeAccessibility, onAction: any Callback<(String), Void>) throws {
+    MainActor.assumeIsolated { Accessibility.apply(to: view, accessibility, onAction: onAction) }
+  }
+
   var reduceMotionEnabled: Bool {
     return MainActor.assumeIsolated { UIAccessibility.isReduceMotionEnabled }
   }

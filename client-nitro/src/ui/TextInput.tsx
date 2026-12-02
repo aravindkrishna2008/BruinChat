@@ -11,6 +11,7 @@ import {
 } from 'nitro-ui-renderer'
 import { convertStyle, type AnyStyle, type StyleProp, type TextStyle } from './styles'
 import type { IgnoredViewProps, LayoutChangeEvent } from './View'
+import { useAccessibility } from './accessibility'
 import { useOnLayout } from './View'
 import type { NativeSyntheticEvent } from './scroll'
 
@@ -81,6 +82,7 @@ export function TextInput(props: TextInputProps) {
   const input = useRef<TextInputRef | null>(null)
   const getNative = useCallback(() => input.current as never, [])
   useOnLayout(onLayout, getNative)
+  useAccessibility(props, getNative)
 
   useImperativeHandle(ref, () => ({
     get native() { return input.current },

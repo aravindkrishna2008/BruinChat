@@ -3,6 +3,7 @@ import { Image as NImage, type ViewRef } from 'nitro-ui-renderer'
 import { ImageFactory, ImageLoader, type Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { convertStyle, type AnyStyle, type ImageStyle, type StyleProp } from './styles'
 import { createViewHandle, useOnLayout, type IgnoredViewProps, type LayoutChangeEvent, type ViewHandle } from './View'
+import { useAccessibility } from './accessibility'
 
 export interface ImageURISource {
   uri?: string
@@ -179,6 +180,7 @@ function ImageComponent(props: ImageProps) {
   const getNative = useCallback(() => nativeRef.current, [])
   useImperativeHandle(ref, () => createViewHandle(getNative), [getNative])
   useOnLayout(onLayout, getNative)
+  useAccessibility(props, getNative)
 
   const resolved = resolveSource(source)
   useLoadEvents(resolved, { onLoad, onError, onLoadEnd })

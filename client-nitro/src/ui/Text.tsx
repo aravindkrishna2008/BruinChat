@@ -2,6 +2,7 @@ import { Children, isValidElement, useCallback, useImperativeHandle, useMemo, us
 import { Text as NText, TapGestureRecognizer, LongPressGestureRecognizer, GestureRecognizerState, type TextSpan, type ViewRef } from 'nitro-ui-renderer'
 import { convertStyle, flattenStyle, type AnyStyle, type ConvertedStyle, type StyleProp, type TextStyle } from './styles'
 import { createViewHandle, useOnLayout, type IgnoredViewProps, type LayoutChangeEvent, type ViewHandle } from './View'
+import { useAccessibility } from './accessibility'
 
 export interface TextProps extends IgnoredViewProps {
   style?: StyleProp<TextStyle>
@@ -75,6 +76,7 @@ export function Text(props: TextProps) {
   const getNative = useCallback(() => nativeRef.current, [])
   useImperativeHandle(ref, () => createViewHandle(getNative), [getNative])
   useOnLayout(onLayout, getNative)
+  useAccessibility(props, getNative)
 
   const handlers = useRef({ onPress, onLongPress })
   handlers.current = { onPress, onLongPress }

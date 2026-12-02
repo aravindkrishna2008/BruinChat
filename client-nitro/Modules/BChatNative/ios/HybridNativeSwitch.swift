@@ -41,14 +41,10 @@ final class HybridNativeSwitch: HybridNativeSwitchSpec {
     didSet { view.onTintColor = Self.color(onTrackColor) }
   }
 
+  /// UISwitch's tintColor, which React Native's trackColor.false sets. iOS 26 and later draw the off
+  /// track in the system color regardless, as the Expo build does.
   var offTrackColor: Double? {
-    didSet {
-      // React Native paints the off track by filling the switch's rounded background.
-      let color = Self.color(offTrackColor)
-      view.tintColor = color
-      view.backgroundColor = color
-      view.layer.cornerRadius = view.bounds.height / 2
-    }
+    didSet { view.tintColor = Self.color(offTrackColor) }
   }
 
   var thumbColor: Double? {
@@ -60,7 +56,6 @@ final class HybridNativeSwitch: HybridNativeSwitchSpec {
   func setFrame(frame: Frame) throws {
     view.bounds.size = CGSize(width: frame.width, height: frame.height)
     view.center = CGPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-    view.layer.cornerRadius = frame.height / 2
   }
 
   private static func color(_ value: Double?) -> UIColor? {
