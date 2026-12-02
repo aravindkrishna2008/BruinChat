@@ -49,6 +49,11 @@ class HybridBChatNative : HybridBChatNativeSpec() {
   override fun getVideoThumbnail(uri: String, timeMs: Double, quality: Double): Promise<NativeThumbnail> =
     Promise.rejected(UnsupportedOperationException("iOS only"))
 
+  override fun constrainPanGestures(view: com.margelo.nitro.renderer.HybridViewSpec, direction: String, ratio: Double) {}
+  override val reduceMotionEnabled: Boolean get() = false
+  override fun observeReduceMotion(listener: com.margelo.nitro.core.Callback<(enabled: Boolean) -> Unit>): Double = 0.0
+  override fun unobserveReduceMotion(id: Double) {}
+
   companion object : HybridBChatNativeSpec.Companion {
     override fun constructor() = HybridBChatNative()
   }

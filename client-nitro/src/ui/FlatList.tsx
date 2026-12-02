@@ -9,6 +9,7 @@ import { convertStyle, flattenStyle, type AnyStyle, type StyleProp, type ViewSty
 import { useOnLayout, View, type IgnoredViewProps, type LayoutChangeEvent } from './View'
 import { scrollMetrics, scrollTo, useScrollBehavior, type NativeScrollEvent, type NativeSyntheticEvent } from './scroll'
 import type { RefreshControlProps } from './RefreshControl'
+import { takeLayoutAnimation } from './LayoutAnimation'
 
 export interface ListRenderItemInfo<T> {
   item: T
@@ -46,6 +47,8 @@ export interface FlatListProps<T> extends IgnoredViewProps {
   onRefresh?: (() => void) | null
   onEndReached?: ((info: { distanceFromEnd: number }) => void) | null
   onEndReachedThreshold?: number | null
+  /** Called when scrollToIndex gets an index outside the data, as averageItemLength is not known. */
+  onScrollToIndexFailed?: (info: { index: number; highestMeasuredFrameIndex: number; averageItemLength: number }) => void
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   scrollEventThrottle?: number
   onContentSizeChange?: (width: number, height: number) => void
@@ -126,7 +129,7 @@ export function FlatList<T>(props: FlatListProps<T>) {
     ListFooterComponent, ListEmptyComponent, ItemSeparatorComponent, refreshControl, refreshing, onRefresh, onEndReached,
     onEndReachedThreshold, onScroll, scrollEventThrottle, onContentSizeChange, onLayout, getItemLayout,
     showsVerticalScrollIndicator, showsHorizontalScrollIndicator, keyboardDismissMode, scrollEnabled, bounces, pagingEnabled,
-    estimatedItemSize, ref,
+    estimatedItemSize, onScrollToIndexFailed, ref,
   } = props
   const [source] = useState(() => createListDataSource<Rows<T>>({
     isContentEqualByType: {
@@ -174,7 +177,7 @@ export function FlatList<T>(props: FlatListProps<T>) {
     keys.current = itemKeys
     if (hasEmpty) items.push({ type: 'empty', key: 'empty', data: null })
     if (hasFooter) items.push({ type: 'footer', key: 'footer', data: null })
-    source.replaceData(items)
+    source.replaceData(items, takeLayoutAnimation() !== null)
   }, [data, keyExtractor, hasHeader, hasFooter, hasEmpty, source])
 
   const flip = inverted ? (horizontal ? uprightHorizontal : upright) : undefined
@@ -241,7 +244,10 @@ export function FlatList<T>(props: FlatListProps<T>) {
         return
       }
       const key = keys.current[index]
-      if (key === undefined) return
+      if (key === undefined) {
+        onScrollToIndexFailed?.({ index, highestMeasuredFrameIndex: keys.current.length - 1, averageItemLength: estimatedItemSize ?? DEFAULT_ESTIMATED_ITEM_SIZE })
+        return
+      }
       // Without getItemLayout, let the native list align the row (it holds until the user drags).
       const alignment = inverted ? 1 - viewPosition : viewPosition
       setAnchor(undefined)
@@ -257,7 +263,7 @@ export function FlatList<T>(props: FlatListProps<T>) {
       scrollFree(horizontal ? metrics.contentWidth : 0, horizontal ? 0 : metrics.contentHeight, animated)
     },
     flashScrollIndicators() {},
-  }), [data, horizontal, inverted, getItemLayout])
+  }), [data, horizontal, inverted, getItemLayout, onScrollToIndexFailed, estimatedItemSize])
 
   const outer = convertStyle(style as StyleProp<AnyStyle>)
   const padding = contentPaddingOf(flattenStyle(contentContainerStyle as StyleProp<AnyStyle>))

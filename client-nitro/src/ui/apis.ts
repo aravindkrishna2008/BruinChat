@@ -81,3 +81,16 @@ export const Platform = {
 }
 
 export type { AnyStyle }
+
+type ReduceMotionListener = (enabled: boolean) => void
+
+/** React Native's AccessibilityInfo, for the Reduce Motion setting only. */
+export const AccessibilityInfo = {
+  isReduceMotionEnabled(): Promise<boolean> {
+    return Promise.resolve(bchatNative().reduceMotionEnabled)
+  },
+  addEventListener(_event: 'reduceMotionChanged', listener: ReduceMotionListener) {
+    const id = bchatNative().observeReduceMotion(listener)
+    return { remove: () => bchatNative().unobserveReduceMotion(id) }
+  },
+}

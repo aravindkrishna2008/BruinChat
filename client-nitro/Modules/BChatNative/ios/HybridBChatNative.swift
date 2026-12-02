@@ -113,6 +113,24 @@ final class HybridBChatNative: HybridBChatNativeSpec {
     MainActor.assumeIsolated { ScrollBridge.scrollTo(view, x: x, y: y, animated: animated) }
   }
 
+  // MARK: Gestures and accessibility
+
+  func constrainPanGestures(view: any HybridViewSpec, direction: String, ratio: Double) throws {
+    MainActor.assumeIsolated { PanConstraint.install(on: view, direction: direction, ratio: ratio) }
+  }
+
+  var reduceMotionEnabled: Bool {
+    return MainActor.assumeIsolated { UIAccessibility.isReduceMotionEnabled }
+  }
+
+  func observeReduceMotion(listener: any Callback<(Bool), Void>) throws -> Double {
+    return MainActor.assumeIsolated { Double(ReduceMotionObservers.add(listener)) }
+  }
+
+  func unobserveReduceMotion(id: Double) throws {
+    MainActor.assumeIsolated { ReduceMotionObservers.remove(Int(id)) }
+  }
+
   // MARK: Dialogs
 
   func alert(title: String, message: String?, buttons: [NativeAlertButton]) throws -> any Promise<Double> {
