@@ -35,6 +35,8 @@ const USERS = {
   admin: id("6500", 4),
   terms: id("6500", 5),
   onboarding: id("6500", 6),
+  muted: id("6500", 7),
+  banned: id("6500", 8),
 };
 const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3) };
 const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16) };
@@ -105,6 +107,7 @@ async function main() {
   );
 
   const httpServer = createServer(app);
+  httpServer.on("request", (req) => console.log(`[req] ${new Date().toISOString()} ${req.method} ${req.url}`));
   const io = new Server(httpServer, socketCorsOptions(isOriginAllowed));
   app.locals.io = io;
   configureSockets(io);
@@ -211,6 +214,7 @@ const PHYSICS_SCRIPT = [
 ];
 
 async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
+  const now0 = Date.now();
   const onboarded = { termsVersion, termsAcceptedAt: new Date(), emailVerified: true };
   const courses = await Course.insertMany([
     { _id: COURSES.cs35l, subjectArea: "COM SCI", number: "35L", title: "Software Construction", term: "26F" },
@@ -233,6 +237,14 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     admin: await User.create({
       _id: USERS.admin, username: "ada", email: "ada@g.ucla.edu", displayName: "Ada Admin", role: "admin", ...onboarded,
       year: "Senior", major: "Computer Science", courses: [COURSES.cs35l],
+    }),
+    muted: await User.create({
+      _id: USERS.muted, username: "dana", email: "dana@g.ucla.edu", displayName: "Dana Muted", ...onboarded,
+      year: "Junior", major: "Economics", courses: [COURSES.cs35l], mutedUntil: new Date(now0 + 5 * 24 * 3600_000),
+    }),
+    banned: await User.create({
+      _id: USERS.banned, username: "eli", email: "eli@g.ucla.edu", displayName: "Eli Banned", ...onboarded,
+      year: "Sophomore", major: "Physics", courses: [COURSES.cs35l], bannedAt: new Date(now0 - 2 * 24 * 3600_000),
     }),
     terms: await User.create({
       _id: USERS.terms, username: "tess", email: "tess@g.ucla.edu", displayName: "Tess Terms", emailVerified: true,
@@ -301,6 +313,14 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     _id: REPORT, reporterId: USERS.normal, targetType: "message", targetId: reportedMessage._id,
     reason: "spam", details: "Advertising in the class chat",
   });
+  await Report.create([
+    { reporterId: USERS.second, targetType: "message", targetId: reportedMessage._id, reason: "inappropriate_content", details: "" },
+    { reporterId: USERS.normal, targetType: "message", targetId: cs[5]._id, reason: "harassment", details: "Rude to me earlier" },
+    { reporterId: USERS.normal, targetType: "user", targetId: USERS.muted, reason: "harassment", details: "Keeps DMing me" },
+    { reporterId: USERS.second, targetType: "user", targetId: USERS.banned, reason: "hate_speech", details: "Offensive profile" },
+    { reporterId: USERS.second, targetType: "message", targetId: cs[2]._id, reason: "other", details: "Seeded resolved report",
+      status: "actioned", actions: ["removed_message", "warned"], resolvedBy: USERS.admin, resolvedAt: new Date(now0 - 3600_000), resolutionNote: "Warned" },
+  ]);
 
   return {
     normal: { user: users.normal, note: "onboarded; CS 35L, MATH 32B, DM with second" },
@@ -309,6 +329,8 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     admin: { user: users.admin, note: "role admin; 1 pending report" },
     terms: { user: users.terms, note: "has not accepted the Terms (session goes to /auth/terms)" },
     onboarding: { user: users.onboarding, note: "Terms accepted, no year (session goes to the questionnaire)" },
+    muted: { user: users.muted, note: "muted for 5 days; pending user report from normal" },
+    banned: { user: users.banned, note: "banned; pending user report from second" },
   };
 }
 
