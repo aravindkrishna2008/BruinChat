@@ -63,6 +63,26 @@ bun run ios --device <your-simulator-udid> --release
 xcrun simctl launch --terminate-running-process <udid> com.bchatdevx.bchat
 ```
 
+### Keychain (SecureStore) in CLI builds
+
+`bun run ios` builds for the simulator with `CODE_SIGNING_ALLOWED=NO`, so
+Xcode attaches no entitlements and Keychain calls would fail with
+`errSecMissingEntitlement` (-34018), losing the session token. The app target
+handles this itself: only when the SDK is the simulator and signing is off,
+`OTHER_LDFLAGS` links `ios/Simulator.entitlements` (a keychain access group)
+into the binary's `__TEXT,__entitlements` section, which is where the
+simulator reads entitlements. Check a build with:
+
+```sh
+otool -s __TEXT __entitlements .nitro/build/Build/Products/Release-iphonesimulator/NitroUI.app/NitroUI | head -3
+```
+
+Builds that Xcode signs (running from Xcode, or a device build with a team)
+get no extra flags and use the target's normal signing and capabilities.
+Don't put `keychain-access-groups` into a signed entitlements file for the
+simulator: an ad-hoc signature carrying it is refused at launch
+(`OS_REASON_EXEC`).
+
 ## 4. Pick who is signed in
 
 A fixture build fetches `GET /__fixture/launch` before it renders. The app
