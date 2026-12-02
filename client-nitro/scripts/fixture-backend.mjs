@@ -1,7 +1,7 @@
 // Runs ../server (Express + socket.io) against an in-memory MongoDB with
 // seeded data, for driving the NitroUI app on a simulator. See docs/RUNNING.md.
 //
-//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|second|third|admin|terms|onboarding|review|signed-out|keep]
+//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|second|third|admin|terms|onboarding|many|empty|review|signed-out|keep]
 //
 // Run `npm ci` in ../server first. Cloudinary is not reachable: media
 // references are seeded and signed with fixture credentials, so image tiles
@@ -35,6 +35,8 @@ const USERS = {
   admin: id("6500", 4),
   terms: id("6500", 5),
   onboarding: id("6500", 6),
+  many: id("6500", 7),
+  empty: id("6500", 8),
 };
 const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3) };
 const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16) };
@@ -302,8 +304,31 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     reason: "spam", details: "Advertising in the class chat",
   });
 
+  // Additive seeds for inbox pagination (many: 26 class chats, newest first) and the empty inbox (empty: no courses).
+  const manyUser = await User.create({
+    _id: USERS.many, username: "maya", email: "maya@g.ucla.edu", displayName: "Maya Many", ...onboarded,
+    year: "Senior", major: "Mathematics",
+  });
+  const emptyUser = await User.create({
+    _id: USERS.empty, username: "eli", email: "eli@g.ucla.edu", displayName: "Eli Empty", ...onboarded,
+    year: "Freshman", major: "Undeclared",
+  });
+  const MANY_SUBJECTS = ["ENGL", "HIST", "CHEM", "BIOL", "ECON", "PSYCH", "STATS", "ART", "MUSC", "PHIL", "LING", "SOCIO", "GEOG"];
+  const manyCourses = await Course.insertMany(Array.from({ length: 26 }, (_, i) => ({
+    _id: id("6511", i + 1), subjectArea: MANY_SUBJECTS[i % MANY_SUBJECTS.length], number: `${10 + i}`, title: `Seminar ${i + 1}`, term: "26F",
+  })));
+  await Chat.create(manyCourses.map((course, i) => ({
+    _id: id("6521", i + 1), name: chatName(course), kind: "class", isGroup: true, course: course._id,
+    members: [manyUser._id, users.second._id], createdBy: manyUser._id,
+  })));
+  for (const [i, course] of manyCourses.entries()) {
+    await post(id("6521", i + 1), [["second", `Welcome to ${course.subjectArea} ${course.number}!`]], 60 * (i + 1));
+  }
+
   return {
     normal: { user: users.normal, note: "onboarded; CS 35L, MATH 32B, DM with second" },
+    many: { user: manyUser, note: "onboarded; 26 class chats (inbox pagination)" },
+    empty: { user: emptyUser, note: "onboarded; no courses or chats (empty inbox)" },
     second: { user: users.second, note: "onboarded; posts the image and the DM" },
     third: { user: users.third },
     admin: { user: users.admin, note: "role admin; 1 pending report" },
