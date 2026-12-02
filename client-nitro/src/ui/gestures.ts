@@ -1,4 +1,4 @@
-import { bchatNative } from './native'
+import { bchatMedia, bchatNative } from './native'
 import type { ViewHandle } from './View'
 
 export type PanDirection = 'left' | 'right' | 'horizontal' | 'vertical'
@@ -12,4 +12,14 @@ export type PanDirection = 'left' | 'right' | 'horizontal' | 'vertical'
 export function constrainPanGestures(view: ViewHandle | null, direction: PanDirection, ratio = 1): void {
   const native = view?.native
   if (native) bchatNative().constrainPanGestures(native, direction, ratio)
+}
+
+/**
+ * Lets the pan recognizers attached to `view` begin only for a downward drag (more than `ratio`
+ * times as far down as sideways) while the scroll views inside are at their top, which then wait
+ * for the pan to decline, like a PanResponder that captures "swipe down to close".
+ */
+export function constrainPanToSwipeDown(view: ViewHandle | null, ratio = 1): void {
+  const native = view?.native
+  if (native) bchatMedia().constrainPanToSwipeDown(native, ratio)
 }

@@ -1,9 +1,11 @@
-import { View, Text, StyleSheet, TouchableOpacity, Image } from "../../ui";
-import * as VideoThumbnails from "../../platform/videoThumbnails";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from "../../ui";
+import { useMemo, useRef, useState } from "react";
 import { useTheme, fonts, type Colors } from "../../context/ThemeContext";
-import { chatGrid, clampRatio, fitWithin } from "../../lib/mediaLayout";
+import { type Rect, chatGrid, clampRatio, fitWithin } from "../../lib/mediaLayout";
 import { mediaKey } from "../../lib/messageMedia";
+import MediaPreview, { type MediaItem, measureInWindow, useMediaRatio } from "./MediaPreview";
+import MediaViewer from "./MediaViewer";
+import MediaGallery from "./MediaGallery";
 import { useChatMediaList } from "./chatMediaList";
 
 // A single photo or video shows at its real shape within this box, like
@@ -13,8 +15,6 @@ const SINGLE_MAX_HEIGHT = 300;
 const GRID_GAP = 4;
 const GRID_TILE = (SINGLE_MAX_WIDTH - GRID_GAP) / 2;
 const RADIUS = 18;
-
-type MediaItem = { uri: string; type: "image" | "video" };
 
 type Props = {
   // With it, the viewer swipes through all of the chat's media, not just this
@@ -27,83 +27,38 @@ type Props = {
   onLongPress?: () => void;
 };
 
-// Shapes (width / height) and video first frames are remembered for the whole
-// session, so nothing resizes or regenerates when a list row is reused.
-const ratios = new Map<string, number>();
-const thumbnails = new Map<string, Promise<string>>();
-const thumbnailUris = new Map<string, string>();
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function setRatio(uri: string, ratio: number) {
-  if (!Number.isFinite(ratio) || ratio <= 0 || ratios.get(uri) === ratio) return;
-  ratios.set(uri, ratio);
-  listeners.forEach((listener) => listener());
-}
-
-function loadThumbnail(uri: string): Promise<string> {
-  let pending = thumbnails.get(uri);
-  if (!pending) {
-    pending = VideoThumbnails.getThumbnailAsync(uri, { time: 0 }).then(({ uri: thumbnailUri, width, height }) => {
-      if (width && height) setRatio(uri, width / height);
-      thumbnailUris.set(uri, thumbnailUri);
-      return thumbnailUri;
-    });
-    pending.catch(() => thumbnails.delete(uri));
-    thumbnails.set(uri, pending);
-  }
-  return pending;
-}
-
-function useMediaRatio(item: MediaItem): number | null {
-  const read = () => ratios.get(item.uri) ?? null;
-  const ratio = useSyncExternalStore(subscribe, read, read);
-  useEffect(() => {
-    if (ratios.has(item.uri)) return;
-    if (item.type === "image") {
-      Image.getSize(item.uri, (width, height) => width && height && setRatio(item.uri, width / height), () => {});
-    } else {
-      // The thumbnail is already rotated upright, so its shape is the video's.
-      loadThumbnail(item.uri).catch(() => {});
-    }
-  }, [item.uri, item.type]);
-  return ratio;
-}
-
-function useVideoThumbnail(uri: string): string | null {
-  const [thumbnail, setThumbnail] = useState(() => thumbnailUris.get(uri) ?? null);
-  useEffect(() => {
-    let live = true;
-    setThumbnail(thumbnailUris.get(uri) ?? null);
-    loadThumbnail(uri)
-      .then((thumbnailUri) => live && setThumbnail(thumbnailUri))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [uri]);
-  return thumbnail;
-}
-
-// Media in a message. 1–3 items show at their shape; 4 or more show as a 2×2
-// grid ("+N" on the last tile when there are more).
+// Media in a message. 1–3 items open straight into the swipeable viewer;
+// 4 or more show as a 2×2 grid ("+N" on the last tile when there are more)
+// and open a grid of all of them first.
 export default function ChatMedia({ messageId, items, onPress, onLongPress }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { shown, wideLast, extra } = chatGrid(items.length);
+  const { shown, wideLast, extra, opensGallery } = chatGrid(items.length);
   const single = shown === 1;
   const tileRefs = useRef<(View | null)[]>([]);
   const chat = useChatMediaList();
+  const [viewer, setViewer] = useState<{ items: MediaItem[]; index: number; origins: (Rect | null)[] } | null>(null);
+  const [gallery, setGallery] = useState<{ origins: (Rect | null)[] } | null>(null);
 
-  // The fullscreen viewer and the grid of all items are not ported yet, so a
-  // tap only counts toward double-tap to like.
-  const openAt = (_index: number) => {};
+  const openAt = (index: number) => {
+    // Swipe through the whole chat when this message is in its list (the
+    // thread's first message, shown above the replies, isn't).
+    const all = chat?.all() ?? [];
+    const start = messageId ? all.findIndex((item) => item.key === mediaKey(messageId, 0)) : -1;
+    if (!opensGallery && chat && start >= 0) {
+      // Measure every photo that's on screen, so the viewer grows out of this
+      // one and shrinks back into whichever it ends on.
+      Promise.all(all.map((item) => measureOnScreen(chat.tiles.get(item.key) ?? null))).then((origins) =>
+        setViewer({ items: all, index: start + index, origins })
+      );
+      return;
+    }
+    // Measure every tile so the viewer or grid can grow out of the message
+    // and shrink back into whichever photo it ends on.
+    Promise.all(items.map((_, i) => (i < shown ? measureInWindow(tileRefs.current[i] ?? null) : null))).then((origins) =>
+      opensGallery ? setGallery({ origins }) : setViewer({ items, index, origins })
+    );
+  };
 
   return (
     <View>
@@ -130,8 +85,28 @@ export default function ChatMedia({ messageId, items, onPress, onLongPress }: Pr
           );
         })}
       </View>
+
+      {viewer && (
+        <MediaViewer
+          items={viewer.items}
+          initialIndex={viewer.index}
+          origins={viewer.origins}
+          onClose={() => setViewer(null)}
+        />
+      )}
+      {gallery && <MediaGallery items={items} origins={gallery.origins} onClose={() => setGallery(null)} />}
     </View>
   );
+}
+
+// Where a tile is, or null if it's scrolled off screen (the viewer then fades
+// in and out instead of growing from a spot that can't be seen).
+function measureOnScreen(view: View | null): Promise<Rect | null> {
+  return measureInWindow(view).then((rect) => {
+    const screen = Dimensions.get("window");
+    const visible = rect && rect.x < screen.width && rect.x + rect.width > 0 && rect.y < screen.height && rect.y + rect.height > 0;
+    return visible ? rect : null;
+  });
 }
 
 function MediaTile({ item, single, wide, extra, styles, tileRef, onPress, onLongPress }: {
@@ -159,9 +134,7 @@ function MediaTile({ item, single, wide, extra, styles, tileRef, onPress, onLong
       accessibilityLabel={extra ? `Show all, ${extra} more` : isVideo ? "Open video" : "Open photo"}
     >
       <View ref={tileRef} collapsable={false} style={[styles.tile, size, isVideo && styles.videoTile]}>
-        {isVideo ? <VideoFrame uri={item.uri} styles={styles} /> : (
-          <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-        )}
+        <MediaPreview item={item} showDuration={!single} />
         {extra > 0 && (
           <View style={styles.moreOverlay}>
             <Text style={styles.moreText}>+{extra}</Text>
@@ -169,21 +142,6 @@ function MediaTile({ item, single, wide, extra, styles, tileRef, onPress, onLong
         )}
       </View>
     </TouchableOpacity>
-  );
-}
-
-// The video's first frame with a small ▶ in the top right.
-function VideoFrame({ uri, styles }: { uri: string; styles: ReturnType<typeof makeStyles> }) {
-  const thumbnail = useVideoThumbnail(uri);
-  return (
-    <>
-      {thumbnail && <Image source={{ uri: thumbnail }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <View style={styles.playBadge}>
-          <Text style={styles.playText}>▶</Text>
-        </View>
-      </View>
-    </>
   );
 }
 
@@ -215,22 +173,6 @@ function makeStyles(colors: Colors) {
       color: "white",
       fontSize: 26,
       fontFamily: fonts.bold,
-    },
-    playBadge: {
-      position: "absolute",
-      top: 8,
-      right: 8,
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: "rgba(0,0,0,0.45)",
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    playText: {
-      color: "white",
-      fontSize: 11,
-      marginLeft: 2,
     },
   });
 }
