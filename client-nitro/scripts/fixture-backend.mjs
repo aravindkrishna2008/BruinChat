@@ -1,7 +1,7 @@
 // Runs ../server (Express + socket.io) against an in-memory MongoDB with
 // seeded data, for driving the NitroUI app on a simulator. See docs/RUNNING.md.
 //
-//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|banned|second|third|admin|terms|onboarding|review|signed-out|keep]
+//   node scripts/fixture-backend.mjs [--port 3000] [--as normal|u6banned|second|third|admin|terms|onboarding|review|signed-out|keep]
 //
 // Run `npm ci` in ../server first. Cloudinary is not reachable: media
 // references are seeded and signed with fixture credentials, so image tiles
@@ -35,7 +35,7 @@ const USERS = {
   admin: id("6500", 4),
   terms: id("6500", 5),
   onboarding: id("6500", 6),
-  banned: id("6500", 7),
+  u6banned: id("6500", 20),
 };
 const COURSES = { cs35l: id("6510", 1), math32b: id("6510", 2), physics1a: id("6510", 3) };
 const CHATS = { cs35l: id("6520", 1), math32b: id("6520", 2), physics1a: id("6520", 3), dm: id("6520", 16) };
@@ -113,9 +113,12 @@ async function main() {
     if (req.method === "GET" && req.url === "/api/users/me") {
       try {
         const claims = jwt.verify((req.headers.authorization || "").slice(7), JWT_SECRET);
-        if (claims.sub === USERS.banned) {
+        if (claims.sub === USERS.u6banned) {
           res.setHeader("content-type", "application/json");
-          res.end(JSON.stringify({ user: { _id: USERS.banned, username: "bo", displayName: "Bo Banned", bannedAt: new Date().toISOString() } }));
+          res.end(JSON.stringify({
+            user: { _id: USERS.u6banned, username: "bo", displayName: "Bo Banned", year: "Junior", courses: [], termsVersion: CURRENT_TERMS_VERSION, bannedAt: new Date().toISOString() },
+            currentTermsVersion: CURRENT_TERMS_VERSION,
+          }));
           return;
         }
       } catch {}
@@ -254,8 +257,8 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     terms: await User.create({
       _id: USERS.terms, username: "tess", email: "tess@g.ucla.edu", displayName: "Tess Terms", emailVerified: true,
     }),
-    banned: await User.create({
-      _id: USERS.banned, username: "bo", email: "bo@g.ucla.edu", displayName: "Bo Banned", ...onboarded, bannedAt: new Date(),
+    u6banned: await User.create({
+      _id: USERS.u6banned, username: "bo", email: "bo@g.ucla.edu", displayName: "Bo Banned", ...onboarded, bannedAt: new Date(),
     }),
     onboarding: await User.create({
       _id: USERS.onboarding, username: "quinn", email: "quinn@g.ucla.edu", displayName: "Quinn New", ...onboarded,
@@ -333,7 +336,7 @@ async function seed({ User, Chat, Message, Course, Report }, termsVersion) {
     third: { user: users.third },
     admin: { user: users.admin, note: "role admin; 1 pending report" },
     terms: { user: users.terms, note: "has not accepted the Terms (session goes to /auth/terms)" },
-    banned: { user: users.banned, note: "banned; the fixture answers /api/users/me for it so the app reaches /banned" },
+    u6banned: { user: users.u6banned, note: "banned; the fixture answers /api/users/me for it so the app reaches /banned" },
     onboarding: { user: users.onboarding, note: "Terms accepted, no year (session goes to the questionnaire)" },
   };
 }
