@@ -1,5 +1,2 @@
-import { Placeholder } from "../../navigation/Placeholder";
-
-export default function Screen() {
-  return <Placeholder route="/tabs/home" />;
-}
+import ConversationInbox from "../../components/conversation/ConversationInbox";
+export default function Home() { return <ConversationInbox />; }
